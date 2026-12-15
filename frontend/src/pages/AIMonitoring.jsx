@@ -184,7 +184,7 @@ export default function AIMonitoring() {
                     setMonitor("AI active")
                     setDetections(newDetections)
 
-                    if (res.data.defect_detected) {
+                    if (res.data.defect_detected && res.data.new_alert !== false) {
                         setDefectAlert({
                             action: pauseMessage(res.data.action),
                             label: topDefect.label,

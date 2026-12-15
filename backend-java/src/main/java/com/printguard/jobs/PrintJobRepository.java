@@ -7,6 +7,10 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PrintJobRepository extends JpaRepository<PrintJobEntity, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM PrintJobEntity j WHERE j.id = :id")
+    Optional<PrintJobEntity> lockById(@Param("id") Long id);
+
     List<PrintJobEntity> findAllByOrderByCreatedAtDesc();
     List<PrintJobEntity> findByStatusIn(List<String> statuses);
     Optional<PrintJobEntity> findFirstByStatusInOrderByCreatedAtDesc(List<String> statuses);

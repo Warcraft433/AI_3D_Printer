@@ -5,6 +5,7 @@ import com.printguard.auth.UserEntity;
 import com.printguard.jobs.OctoPrintService;
 import com.printguard.jobs.PrintJobEntity;
 import com.printguard.jobs.PrintJobRepository;
+import com.printguard.jobs.PauseWorkflow;
 import com.printguard.logs.ErrorLogEntity;
 import com.printguard.logs.ErrorLogRepository;
 import com.printguard.models.GeneratedModelEntity;
@@ -20,9 +21,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -41,9 +39,7 @@ public class DashboardController {
     private final RestClient restClient;
     private final com.printguard.websocket.WebSocketEventPublisher eventPublisher;
     private final OctoPrintService octoPrintService;
-
-    @Value("${printguard.media-dir:c:/Projects01/AI_3D_Printer/media}")
-    private String mediaDir;
+    private final PauseWorkflow pauseWorkflow;
 
     private boolean monitoringActive = true;
 
@@ -54,6 +50,7 @@ public class DashboardController {
             SecurityUtils securityUtils,
             com.printguard.websocket.WebSocketEventPublisher eventPublisher,
             OctoPrintService octoPrintService,
+            PauseWorkflow pauseWorkflow,
             @Value("${printguard.ai-service-url:http://127.0.0.1:8001}") String aiServiceUrl,
             @Value("${printguard.ai-service-api-key:}") String aiApiKey) {
         this.modelRepository = modelRepository;
@@ -62,6 +59,7 @@ public class DashboardController {
         this.securityUtils = securityUtils;
         this.eventPublisher = eventPublisher;
         this.octoPrintService = octoPrintService;
+        this.pauseWorkflow = pauseWorkflow;
         RestClient.Builder clientBuilder = RestClient.builder().baseUrl(aiServiceUrl)
                 .requestFactory(frameRequestFactory());
         if (aiApiKey != null && !aiApiKey.isBlank()) {
@@ -343,16 +341,6 @@ public class DashboardController {
         return factory;
     }
 
-    String handleDefect(PrintJobEntity job) {
-        if (!Boolean.TRUE.equals(job.getAutoPauseEnabled())) return "alerted";
-        var result = octoPrintService.sendJobCommand(job, "pause", "pause");
-        if (!result.success()) return "pause_failed";
-        if (!result.hardwareConfirmed()) return "pause_unconfirmed";
-        job.setStatus("paused");
-        jobRepository.save(job);
-        return "paused";
-    }
-
     @PostMapping({"/detect-frame", "/detect-frame/", "/detect-defect", "/detect-defect/"})
     public ResponseEntity<Map<String, Object>> detectFrame(
             @RequestParam(value = "frame", required = false) MultipartFile frame,
@@ -387,6 +375,7 @@ public class DashboardController {
             boolean defectDetected = false;
             double peak = 0;
             String action = "none";
+            boolean newAlert = true;
             if (aiResponse == null || !(aiResponse.get("detections") instanceof List<?>)) {
                 throw new IllegalStateException("Invalid inference response");
             }
@@ -420,43 +409,27 @@ public class DashboardController {
                         ? jobRepository.findFirstByStatusInOrderByCreatedAtDesc(List.of("printing")).orElse(null)
                         : jobRepository.findFirstByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), List.of("printing")).orElse(null);
 
+                if (activeJob == null) {
+                    activeJob = securityUtils.isAdmin(user)
+                            ? jobRepository.findFirstByStatusInOrderByCreatedAtDesc(List.of("paused")).orElse(null)
+                            : jobRepository.findFirstByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), List.of("paused")).orElse(null);
+                }
+
                 if (activeJob != null) {
-                    ErrorLogEntity log = new ErrorLogEntity();
-                    log.setPrintJob(activeJob);
-                    log.setErrorType("spaghetti");
-                    log.setConfidence(peak);
-                    action = handleDefect(activeJob);
-                    log.setActionTaken(action);
-
-                    // Save snapshot image to disk
-                    String imgName = "detections/defect_" + System.currentTimeMillis() + ".jpg";
-                    try {
-                        Path dest = Paths.get(mediaDir, imgName);
-                        Files.createDirectories(dest.getParent());
-                        Files.write(dest, frameBytes);
-                        log.setFrameImage(imgName);
-                    } catch (Exception ignored) {}
-
-                    errorLogRepository.save(log);
-
-                    // Real-time broadcast to dashboard and job subscribers
-                    String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
-                    String imageUrl = "/media/" + (log.getFrameImage() != null ? log.getFrameImage() : "");
-                    eventPublisher.publishDashboardAlert(activeJob.getModel().getUser().getId(), Map.of(
-                        "defect", "Spaghetti",
-                        "confidence", peak,
-                        "action", action,
-                        "timestamp", timeStr,
-                        "image_url", imageUrl
-                    ));
-
-                    eventPublisher.publishPrintJobStatus(
-                        activeJob.getId(),
-                        activeJob.getStatus(),
-                        activeJob.getProgress(),
-                        Map.of(),
-                        "Defect detected by AI monitoring: spaghetti"
-                    );
+                    var outcome = pauseWorkflow.detect(activeJob.getId(), user.getId(), peak, frameBytes);
+                    action = outcome.action();
+                    newAlert = outcome.publishAlert();
+                    if (newAlert) {
+                        eventPublisher.publishDashboardAlert(activeJob.getModel().getUser().getId(), Map.of(
+                                "defect", "Spaghetti",
+                                "confidence", peak,
+                                "action", action,
+                                "timestamp", LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss")),
+                                "image_url", outcome.imageUrl()
+                        ));
+                        eventPublisher.publishPrintJobStatus(activeJob.getId(), outcome.jobStatus(),
+                                activeJob.getProgress(), Map.of(), "Defect detected by AI monitoring: spaghetti");
+                    }
                 }
             }
 
@@ -464,6 +437,7 @@ public class DashboardController {
                 "success", true,
                 "defect_detected", defectDetected,
                 "action", action,
+                "new_alert", newAlert,
                 "count", frontendDetections.size(),
                 "detections", frontendDetections,
                 "timestamp", LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))

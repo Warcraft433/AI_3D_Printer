@@ -93,14 +93,21 @@ public class OctoPrintService {
     }
 
     private boolean matchesJob(String filename, String expectedState) {
+        String state = matchedJobState(filename);
+        return state != null && (expectedState == null || expectedState.equalsIgnoreCase(state));
+    }
+
+    private String matchedJobState(String filename) {
         var req = restClient.get().uri("/api/job");
         if (octoprintApiKey != null && !octoprintApiKey.isBlank()) req.header("X-Api-Key", octoprintApiKey);
         Map<?, ?> status = req.retrieve().body(Map.class);
-        return status != null && status.get("job") instanceof Map<?, ?> job
+        if (status != null && status.get("job") instanceof Map<?, ?> job
                 && job.get("file") instanceof Map<?, ?> file
-                && "local".equals(file.get("origin"))
-                && filename.equals(file.get("path"))
-                && (expectedState == null || expectedState.equalsIgnoreCase(String.valueOf(status.get("state"))));
+                && "local".equals(file.get("origin")) && filename.equals(file.get("path"))
+                && status.get("state") instanceof String state) {
+            return state;
+        }
+        return null;
     }
 
     public synchronized CommandResult startFile(String filename, byte[] content) {
@@ -130,6 +137,65 @@ public class OctoPrintService {
             // Do not retry an upload that may have started a job.
         }
         return new CommandResult(false, false, "Check OctoPrint before retrying.", "Print start unconfirmed");
+    }
+
+    enum DefectPauseState { CONFIRMED, REJECTED, UNCONFIRMED }
+    record DefectPause(DefectPauseState state, String detail) {}
+
+    synchronized DefectPause pauseForDefect(PrintJobEntity job) {
+        if (job.getGcodePath().isBlank()) return new DefectPause(DefectPauseState.REJECTED, "job_file_missing");
+        String filename = Path.of(job.getGcodePath()).getFileName().toString();
+        try {
+            if (!isPhysicalPrinter()) return new DefectPause(DefectPauseState.REJECTED, "printer_unavailable");
+            String state = matchedJobState(filename);
+            if ("Paused".equalsIgnoreCase(state)) return new DefectPause(DefectPauseState.CONFIRMED, "already_paused");
+            if (!"Printing".equalsIgnoreCase(state)) return new DefectPause(DefectPauseState.REJECTED, "job_not_printing");
+        } catch (org.springframework.web.client.RestClientException ex) {
+            return new DefectPause(DefectPauseState.REJECTED, "preflight_unavailable");
+        }
+
+        var request = restClient.post().uri("/api/job").contentType(MediaType.APPLICATION_JSON);
+        if (octoprintApiKey != null && !octoprintApiKey.isBlank()) request.header("X-Api-Key", octoprintApiKey);
+        try {
+            request.body(Map.of("command", "pause", "action", "pause")).retrieve().toBodilessEntity();
+        } catch (org.springframework.web.client.HttpClientErrorException ex) {
+            if (ex.getStatusCode().value() != 408) {
+                return new DefectPause(DefectPauseState.REJECTED, "octoprint_rejected_pause");
+            }
+            return afterLostResponse(job);
+        } catch (org.springframework.web.client.RestClientException ex) {
+            return afterLostResponse(job);
+        }
+
+        return checkDefectPause(job);
+    }
+
+    private DefectPause afterLostResponse(PrintJobEntity job) {
+        // A timed out POST may have reached the printer. Verify without resending it.
+        var observed = checkDefectPause(job);
+        return observed.state() == DefectPauseState.CONFIRMED
+                ? new DefectPause(DefectPauseState.CONFIRMED, "confirmed_after_lost_response")
+                : new DefectPause(DefectPauseState.UNCONFIRMED, "pause_response_unavailable");
+    }
+
+    DefectPause checkDefectPause(PrintJobEntity job) {
+        try {
+            if (isPhysicalPrinter() && matchesJob(Path.of(job.getGcodePath()).getFileName().toString(), "Paused")) {
+                return new DefectPause(DefectPauseState.CONFIRMED, "octoprint_confirmed_pause");
+            }
+            return new DefectPause(DefectPauseState.UNCONFIRMED, "pause_not_observed");
+        } catch (org.springframework.web.client.RestClientException ex) {
+            return new DefectPause(DefectPauseState.UNCONFIRMED, "confirmation_unavailable");
+        }
+    }
+
+    private boolean isPhysicalPrinter() {
+        var request = restClient.get().uri("/api/version");
+        if (octoprintApiKey != null && !octoprintApiKey.isBlank()) request.header("X-Api-Key", octoprintApiKey);
+        Map<?, ?> version = request.retrieve().body(Map.class);
+        if (version == null || (!version.containsKey("server") && !version.containsKey("api"))) return false;
+        String name = String.valueOf(version.get("text")).toLowerCase(java.util.Locale.ROOT);
+        return !name.contains("mock") && !name.contains("virtual");
     }
 
     public synchronized CommandResult sendJobCommand(PrintJobEntity job, String command, String action) {
