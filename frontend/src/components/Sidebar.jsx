@@ -1,3 +1,4 @@
+import { demoMode } from '../services/demoMode'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
     LayoutDashboard, Sparkles, ImageIcon, Folder,
@@ -35,7 +36,7 @@ export default function Sidebar({ collapsed, setCollapsed }) {
 
             {/* Navigation */}
             <nav aria-label="Main navigation" className="flex flex-1 gap-1 overflow-x-auto px-2 py-2 md:block md:space-y-1 md:overflow-y-auto md:py-4">
-                {NAV.map(({ to, icon: Icon, label }) => {
+                {NAV.filter(item => !demoMode || item.to !== '/printer-control').map(({ to, icon: Icon, label }) => {
                     const currentUrl = location.pathname + location.search
                     const isActive = to.includes('?')
                         ? currentUrl === to

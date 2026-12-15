@@ -1,9 +1,19 @@
 import { createContext, useContext, useState, useEffect } from 'react'
 import api from '../services/api'
+import { demoMode } from '../services/demoMode'
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
+    if (demoMode) {
+        return <AuthContext.Provider value={{ user: { username: 'Demo visitor' }, loading: false }}>
+            {children}
+        </AuthContext.Provider>
+    }
+    return <AuthenticatedSession>{children}</AuthenticatedSession>
+}
+
+function AuthenticatedSession({ children }) {
     const [user, setUser] = useState(() => {
         const saved = localStorage.getItem('user')
         if (saved) {

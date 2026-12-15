@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Camera, CameraOff, AlertTriangle, ShieldCheck, RefreshCw, Volume2, VolumeX, Eye, PauseCircle, PlayCircle, Settings2 } from 'lucide-react'
 import { usePrinter } from '../context/PrinterContext'
 import api from '../services/api'
+import { demoAsset, demoMode } from '../services/demoMode'
 
 export default function AIMonitoring() {
     const { isConnected, pausePrint } = usePrinter()
@@ -11,7 +12,7 @@ export default function AIMonitoring() {
     const [devices, setDevices] = useState([])
     const [selectedDeviceId, setSelectedDeviceId] = useState('')
     const [isStreaming, setIsStreaming] = useState(false)
-    const [monitor, setMonitor] = useState("Camera off")
+    const [monitor, setMonitor] = useState(demoMode ? "Ready for sample" : "Camera off")
     const [isDetecting, setIsDetecting] = useState(false)
 
     // Detection State
@@ -44,7 +45,7 @@ export default function AIMonitoring() {
                 console.error('Error enumerating cameras:', err)
             }
         }
-        getDevices()
+        if (!demoMode) getDevices()
     }, [])
 
     // 1b. Load historical defect logs from Supabase database
@@ -64,6 +65,16 @@ export default function AIMonitoring() {
     }, [])
 
     // 2. Start Camera Stream
+    const runSample = async () => {
+        const { data } = await api.post('/dashboard/detect-frame/')
+        const { topDefect } = frameSummary(data, 640, 480)
+        setMonitor('Sample processed')
+        setDefectAlert({ label: topDefect.label, confidence: topDefect.confidence,
+            time: data.timestamp, action: pauseMessage(data.action) })
+        const { data: logs } = await api.get('/error-logs/')
+        setDefectLogs(logs.map(log => ({ ...log, time: new Date(log.timestamp).toLocaleTimeString() })))
+    }
+
     const startCamera = async (deviceId) => {
         stopCamera()
         setMonitor("Connecting")
@@ -240,7 +251,7 @@ export default function AIMonitoring() {
                             YOLOv8 Computer Vision
                         </span>
                         <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${isStreaming ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-700/50 text-slate-400'}`}>
-                            {isStreaming ? 'LIVE WEBCAM' : 'CAMERA OFF'}
+                            {demoMode ? 'SAMPLE FRAME' : isStreaming ? 'LIVE WEBCAM' : 'CAMERA OFF'}
                         </span>
                     </div>
                     <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">AI Print Error Monitoring</h1>
@@ -278,7 +289,9 @@ export default function AIMonitoring() {
                     </button>
 
                     {/* Start/Stop Button */}
-                    {!isStreaming ? (
+                    {demoMode ? (
+                        <button onClick={runSample} className="btn-primary col-span-2">Simulate a defect</button>
+                    ) : !isStreaming ? (
                         <button
                             onClick={() => startCamera(selectedDeviceId)}
                             className="col-span-2 flex min-h-11 items-center justify-center gap-2 px-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-sm font-semibold rounded-lg shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
@@ -372,7 +385,9 @@ export default function AIMonitoring() {
                         )}
 
                         {/* Standby Placeholder */}
-                        {!isStreaming && (
+                        {demoMode ? (
+                            <img src={demoAsset("defect.jpg")} alt="Sample print defect" className="h-full w-full object-contain" />
+                        ) : !isStreaming && (
                             <div className="flex flex-col items-center gap-2 p-3 text-center sm:gap-3 sm:p-6">
                                 <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-surface/80 border border-border flex items-center justify-center text-slate-500">
                                     <Camera className="w-8 h-8" />

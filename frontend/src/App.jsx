@@ -1,9 +1,10 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route, Navigate, BrowserRouter } from 'react-router-dom'
+import { Routes, Route, Navigate, BrowserRouter, HashRouter } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { NotificationProvider } from './context/NotificationContext'
 import { GenerationProvider } from './context/GenerationContext'
 import { PrinterProvider } from './context/PrinterContext'
+import { demoMode } from './services/demoMode'
 import MainLayout from './layout/MainLayout'
 
 const Login = lazy(() => import('./pages/Login'))
@@ -48,8 +49,9 @@ function PublicRoute({ children }) {
 }
 
 export default function App() {
+    const Router = demoMode ? HashRouter : BrowserRouter
     return (
-        <BrowserRouter>
+        <Router>
             <AuthProvider>
                 <NotificationProvider>
                     <PrinterProvider>
@@ -65,7 +67,7 @@ export default function App() {
                                         <Route path="image-to-3d" element={<Navigate to="/generate?mode=image" replace />} />
                                         <Route path="history" element={<ModelHistory />} />
                                         <Route path="ai-monitoring" element={<AIMonitoring />} />
-                                        <Route path="printer-control" element={<PrinterControl />} />
+                                        <Route path="printer-control" element={demoMode ? <Navigate to="/print-queue" replace /> : <PrinterControl />} />
                                         <Route path="print-queue" element={<PrintQueue />} />
                                         <Route path="gcode-preview/:jobId" element={<GCodePreview />} />
                                         <Route path="octoprint" element={<Navigate to="/printer-control" replace />} />
@@ -78,6 +80,6 @@ export default function App() {
                     </PrinterProvider>
                 </NotificationProvider>
             </AuthProvider>
-        </BrowserRouter>
+        </Router>
     )
 }

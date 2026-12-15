@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Printer, Clock, CheckCircle, XCircle, Pause, ArrowRight, Download, FileCode, Trash2, AlertTriangle, Layers } from 'lucide-react'
 import api, { openSocket, getAuthenticatedUrl } from '../services/api'
+import { demoMode } from '../services/demoMode'
 import GCodePreviewModal from '../components/GCodePreviewModal'
 
 const PIPE_STEPS = ['Model', 'Slicing', 'G-Code', 'Printer']
@@ -208,10 +209,10 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
 
             {/* Actions */}
             <div className="flex items-center gap-2 pt-2">
-                {job.status === 'ready_to_print' && !job.printer_profile_verified && (
+                {!demoMode && job.status === 'ready_to_print' && !job.printer_profile_verified && (
                     <span className="text-xs text-amber-400">Printer profile unverified. Check settings and re-slice before printing.</span>
                 )}
-                {job.status === 'ready_to_print' && job.printer_profile_verified && (
+                {!demoMode && job.status === 'ready_to_print' && job.printer_profile_verified && (
                     <button onClick={startPrint} className="btn-primary text-xs flex-1 justify-center py-2">
                         <Printer size={14} /> Start Print
                     </button>

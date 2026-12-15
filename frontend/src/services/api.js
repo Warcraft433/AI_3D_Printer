@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { demoMode } from './demoMode'
 
 const getBaseUrl = () => {
     const rawUrl = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '/api'
@@ -8,6 +9,7 @@ const getBaseUrl = () => {
 
 const api = axios.create({
     baseURL: getBaseUrl(),
+    ...(demoMode && { adapter: async config => (await import('./portfolioDemo')).demoAdapter(config) }),
     headers: { 'Content-Type': 'application/json' },
 })
 
@@ -48,6 +50,11 @@ api.interceptors.response.use(
 )
 
 export function openSocket(path) {
+    if (demoMode) {
+        const socket = { close() { clearTimeout(open) } }
+        const open = setTimeout(() => socket.onopen?.(), 0)
+        return socket
+    }
     const token = localStorage.getItem('access') || localStorage.getItem('token')
     return new WebSocket(getWebSocketUrl(path), ['printguard', 'auth.' + token])
 }
@@ -68,6 +75,7 @@ function getWebSocketUrl(path) {
 }
 
 export function getAuthenticatedUrl(path) {
+    if (demoMode) return path || ""
     if (!path) return ''
     let fullUrl = path
     if (path.startsWith('/')) {

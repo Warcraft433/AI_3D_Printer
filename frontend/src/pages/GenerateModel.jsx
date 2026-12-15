@@ -24,6 +24,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader'
 import * as THREE from 'three'
 import { useGeneration } from '../context/GenerationContext'
+import { demoMode } from '../services/demoMode'
 import api, { getAuthenticatedUrl } from '../services/api'
 import SlicingModal from '../components/SlicingModal'
 
@@ -531,7 +532,12 @@ export default function GenerateModel() {
                     )}
 
                     {/* ERROR BANNER */}
-                    {activeDisplayTask?.is_fallback && (
+                    {demoMode && (
+                        <p className="rounded-lg border border-primary/30 p-3 text-sm text-muted">
+                            Generation and slicing use a prebuilt chess knight and its G-code in this prototype.
+                        </p>
+                    )}
+                    {!demoMode && activeDisplayTask?.is_fallback && (
                         <p role="alert" className="rounded border border-amber-500 p-3 text-sm text-amber-300">
                             {activeDisplayTask.is_procedural
                                 ? (isImageMode ? 'Procedural fallback based on the model name. The image was not reconstructed.' : 'Neural generation unavailable. Showing a procedural CAD model.')
