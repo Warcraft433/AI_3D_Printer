@@ -1,0 +1,29 @@
+services:
+  db:
+    ports: !reset []
+  ai-service:
+    ports: !reset []
+    environment:
+      SHAP_E_ENABLED: "false"
+  backend:
+    ports: !reset []
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      CORS_ALLOWED_ORIGINS: https://${PRINTGUARD_DOMAIN:?Set PRINTGUARD_DOMAIN}
+      OCTOPRINT_URL: http://127.0.0.1:5000
+      OCTOPRINT_API_KEY: ""
+  frontend:
+    build:
+      dockerfile: docker/frontend-prod.Dockerfile
+    environment:
+      PRINTGUARD_DOMAIN: ${PRINTGUARD_DOMAIN:?Set PRINTGUARD_DOMAIN}
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
