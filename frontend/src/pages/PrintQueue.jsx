@@ -16,6 +16,60 @@ function PipelineStep({ label, active, done }) {
     )
 }
 
+const PAUSE_STATES = {
+    REQUESTED: 'Pause requested',
+    ALERT_ONLY: 'Alert recorded',
+    REJECTED: 'Pause rejected',
+    UNCONFIRMED: 'Pause unconfirmed',
+    CONFIRMED: 'Pause confirmed',
+    JOB_CHANGED: 'Job changed',
+}
+
+function PauseHistory({ jobId }) {
+    const [entries, setEntries] = useState([])
+    const [loading, setLoading] = useState(false)
+    const [failed, setFailed] = useState(false)
+
+    const refresh = async () => {
+        setLoading(true)
+        setFailed(false)
+        try {
+            const { data } = await api.get('/print-jobs/' + jobId + '/pause-history')
+            setEntries(data)
+        } catch {
+            setFailed(true)
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    return (
+        <details className="rounded-lg border border-border p-3 text-sm"
+            onToggle={(event) => { if (event.currentTarget.open) refresh() }}>
+            <summary className="cursor-pointer text-primary">Automatic pause history</summary>
+            {loading ? <p role="status" className="mt-2 text-muted">Loading history</p>
+                : failed ? <p role="alert" className="mt-2 text-danger">Could not load pause history.</p>
+                : entries.length === 0 ? <p className="mt-2 text-muted">No defects recorded for this job.</p>
+                : <ul className="mt-2 space-y-2">
+                    {entries.map(entry => (
+                        <li key={entry.id} className="border-t border-border pt-2">
+                            <span className="font-medium">{PAUSE_STATES[entry.state]}</span>
+                            <p className="text-xs text-muted">
+                                Detected {new Date(entry.detectedAt).toLocaleString()} · {Math.round(entry.confidence * 100)}% confidence
+                            </p>
+                            {entry.requestedAt && <p className="text-xs text-muted">Requested {new Date(entry.requestedAt).toLocaleString()}</p>}
+                            {entry.resolvedAt && <p className="text-xs text-muted">Resolved {new Date(entry.resolvedAt).toLocaleString()}</p>}
+                            {entry.commandOutcome === 'pause_response_unavailable' && (
+                                <p className="text-xs text-amber-400">OctoPrint did not return a pause response.</p>
+                            )}
+                        </li>
+                    ))}
+                </ul>}
+            <button type="button" className="mt-2 text-xs text-primary" onClick={refresh} disabled={loading}>Refresh history</button>
+        </details>
+    )
+}
+
 function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
     const [job, setJob] = useState(initialJob)
 
@@ -149,6 +203,8 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
                     )}
                 </div>
             )}
+
+            <PauseHistory jobId={job.id} />
 
             {/* Actions */}
             <div className="flex items-center gap-2 pt-2">

@@ -194,3 +194,10 @@ All services include automated test suites:
 ## 📄 License
 
 Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
+## Automatic pause history
+
+Open **Print Queue → Automatic pause history** on a job to see detection confidence and timestamps for detection, pause request, and resolution. The backend provides the 50 most recent incidents at the owner/admin-only `GET /api/print-jobs/{id}/pause-history` endpoint.
+
+The Java backend locks the job row while creating a pause attempt and commits the record before calling OctoPrint. Concurrent frames for the same print cycle reuse that record. OctoPrint must report that the same G-code file is paused before the backend changes the job status. If the pause response times out, the attempt stays unconfirmed and a scheduled worker checks the printer's state without resending the command. Starting or resuming a print through PrintGuard begins a new cycle.
+
+In an interview, explain why the database lock ends before the network call and why a timeout leaves an uncertain outcome. The integration tests exercise concurrent detections, timeout reconciliation, and access to the history endpoint.

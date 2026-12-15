@@ -20,6 +20,7 @@ export function frameSummary(data, width, height) {
 
 export function pauseMessage(action) {
     switch (action) {
+        case 'pause_requested': return 'Pause requested. Waiting for confirmation.'
         case 'paused': return 'Printer confirmed pause'
         case 'pause_failed': return 'Pause failed. Check the printer.'
         case 'pause_unconfirmed': return 'Pause unconfirmed. Check the printer.'

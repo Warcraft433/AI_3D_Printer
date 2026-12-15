@@ -69,10 +69,7 @@ public class ErrorLogController {
             log.setActionTaken("alerted");
             logRepository.save(log);
 
-            if (Boolean.TRUE.equals(targetJob.getAutoPauseEnabled())) {
-                targetJob.setStatus("paused");
-                jobRepository.save(targetJob);
-            }
+            // A caller-submitted alert is not printer confirmation.
             return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(Map.of(
                 "status", "alert broadcasted",
                 "log_id", String.valueOf(log.getId())

@@ -329,6 +329,7 @@ public class PrintJobController {
             ));
         }
 
+        job.beginPauseCycle();
         job.setStatus("printing");
         job.setStartTime(OffsetDateTime.now());
         PrintJobEntity saved = repository.save(job);
@@ -389,6 +390,7 @@ public class PrintJobController {
             ));
         }
 
+        job.beginPauseCycle();
         job.setStatus("printing");
         PrintJobEntity saved = repository.save(job);
         eventPublisher.publishPrintJobStatus(saved.getId(), "printing", saved.getProgress(), Map.of(), "Job resumed");

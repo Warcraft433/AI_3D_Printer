@@ -24,6 +24,13 @@ public class PrintJobEntity {
     public boolean isPrinterProfileVerified() { return printerProfileVerified; }
     public void setPrinterProfileVerified(boolean verified) { printerProfileVerified = verified; }
 
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "pause_cycle", nullable = false)
+    private long pauseCycle;
+
+    public long getPauseCycle() { return pauseCycle; }
+    public void beginPauseCycle() { pauseCycle++; }
+
     @Column(name = "estimated_time")
     private Integer estimatedTime;
 
