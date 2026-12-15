@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="PrintGuard AI, a Java engineering showcase for 3D print failure detection and auditable printer control.">
+<title>PrintGuard AI | Project Showcase</title>
+<link rel="stylesheet" href="style.css">
+<script src="demo.js" defer></script>
+</head>
+<body>
+<header><a href="#top" class="brand">PrintGuard AI</a><a href="https://github.com/Warcraft433/AI_3D_Printer">GitHub ↗</a></header>
+<main id="top">
+<section class="hero">
+<div><p class="eyebrow">JAVA 21 · SPRING BOOT · POSTGRESQL</p>
+<h1>Detect print failures.<br>Verify the pause.</h1>
+<p>A webcam can flag tangled filament before a failed print wastes more time and material. PrintGuard AI tracks which printer job is affected and records whether OctoPrint confirms the pause.</p>
+<a class="button" href="#demo">Try the simulation</a></div>
+<figure><img src="sample.jpg" alt="Sample frame of tangled filament from the PrintGuard AI repository"><figcaption>Defect sample from the repository</figcaption></figure>
+</section>
+<section id="demo" class="panel" aria-labelledby="demo-title">
+<p class="eyebrow">INTERACTIVE SIMULATION</p>
+<h2>Follow a pause request</h2>
+<p>Explore how the Java workflow handles duplicate frames and an ambiguous printer response. This browser simulation uses example data.</p>
+<div class="controls" aria-label="Simulation scenarios">
+<button data-mode="normal" type="button" aria-pressed="true">Confirmed pause</button>
+<button data-mode="duplicate" type="button" aria-pressed="false">Duplicate frames</button>
+<button data-mode="timeout" type="button" aria-pressed="false">Printer timeout</button>
+</div>
+<ol id="timeline" aria-live="polite"><li>Defect detected</li><li>Pause attempt saved before contacting OctoPrint</li><li>Matching print job confirmed paused</li></ol>
+</section>
+<section aria-labelledby="design-title"><h2 id="design-title">Inside the Java backend</h2>
+<div class="cards">
+<article><h3>Concurrency</h3><p>A PostgreSQL row lock lets concurrent frames share one pause attempt for the same print cycle. Spring commits the attempt before making the network call.</p></article>
+<article><h3>Timeout recovery</h3><p>A scheduled worker checks the printer using read-only requests after an ambiguous response. The status changes to paused only after OctoPrint confirms the matching G-code file.</p></article>
+<article><h3>Authorization</h3><p>JWT authentication, refresh-token rotation, and ownership checks protect job records and WebSocket subscriptions. Owners and administrators can read pause history.</p></article>
+</div></section>
+<footer><span>Project by Adarsh A</span><a href="https://github.com/Warcraft433/AI_3D_Printer/pull/2">Pause workflow and tests ↗</a></footer>
+</main>
+</body>
+</html>
