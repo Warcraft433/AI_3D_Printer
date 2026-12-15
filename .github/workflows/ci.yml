@@ -112,6 +112,8 @@ jobs:
       PRINTGUARD_JWT_SECRET: ci-validation-only-no-running-service-0123456789
       SPRING_DATASOURCE_PASSWORD: ci-validation-only
       AI_SERVICE_API_KEY: ci-validation-only
+      PRINTGUARD_DOMAIN: localhost
+      COMPOSE_FILE: docker-compose.yml:docker-compose.prod.yml
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -120,26 +122,57 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Validate Docker Compose Configuration
-        run: docker compose config --quiet
+      - name: Validate production port bindings
+        run: |
+          docker compose config --quiet
+          docker compose config --format json | python3 -c '
+          import json, sys
+          services = json.load(sys.stdin)["services"]
+          for name, config in services.items():
+              expected = {80, 443} if name == "frontend" else set()
+              assert {int(p["published"]) for p in config.get("ports", [])} == expected, name
+          '
 
       - name: Build Docker Compose Images
         run: docker compose build --parallel
 
-      - name: Check startup and shared CAD output
+      - name: Verify Caddy TLS, routing and shared CAD output
         run: |
           docker compose up -d --no-build
-          curl --retry 40 --retry-delay 3 --retry-all-errors --fail -sS http://localhost:5173/api/health
-          curl --retry 20 --retry-delay 3 --retry-all-errors --fail -sS http://localhost:8001/health
-          curl --fail -sS -H "X-Internal-Token: $AI_SERVICE_API_KEY" -H "Content-Type: application/json" \
-            -d '{"prompt":"Chess Knight","output_path":"/app/media/test.obj"}' http://localhost:8001/api/geometry/generate
+          docker compose exec -T frontend caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          local_ca="$RUNNER_TEMP/printguard-ca.pem"
+          for attempt in $(seq 1 20); do
+            if docker compose cp frontend:/data/caddy/pki/authorities/local/root.crt "$local_ca"; then break; fi
+            sleep 2
+          done
+          test -s "$local_ca"
+          echo "REQUESTS_CA_BUNDLE=$local_ca" >> "$GITHUB_ENV"
+          echo "SSL_CERT_FILE=$local_ca" >> "$GITHUB_ENV"
+          echo "PRINTGUARD_TEST_URL=https://localhost" >> "$GITHUB_ENV"
+          curl --cacert "$local_ca" --retry 40 --retry-delay 3 --retry-all-errors --fail -sS https://localhost/api/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/ai-monitoring)" = 308
+          curl --cacert "$local_ca" --fail -sS https://localhost/ai-monitoring | grep 'id="root"'
+          test "$(curl --cacert "$local_ca" -s -o /dev/null -w '%{http_code}' https://localhost/media/private.jpg)" = 404
+          test "$(curl --cacert "$local_ca" -s -o /dev/null -w '%{http_code}' https://localhost/assets/missing.js)" = 404
+          docker compose exec -T ai-service python -c '
+          import json, os, urllib.request
+          request = urllib.request.Request(
+              "http://localhost:8001/api/geometry/generate",
+              data=json.dumps({"prompt": "Chess Knight", "output_path": "/app/media/test.obj"}).encode(),
+              headers={"X-Internal-Token": os.environ["AI_SERVICE_API_KEY"], "Content-Type": "application/json"},
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              assert response.status == 200
+          '
           docker compose exec -T backend test -s /app/media/test.obj
           docker compose exec -T redis redis-cli ping | grep PONG
+
       - name: Verify login, WebSocket access, model and G-code download
         run: |
           python3 -m venv "$RUNNER_TEMP/printguard-tests"
           "$RUNNER_TEMP/printguard-tests/bin/pip" install requests 'websockets>=14'
           "$RUNNER_TEMP/printguard-tests/bin/python" tests/e2e_test.py
+
       - name: Show startup errors
         if: failure()
-        run: docker compose logs --tail 60 backend ai-service
+        run: docker compose logs --tail 60 frontend backend ai-service

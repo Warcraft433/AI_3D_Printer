@@ -14,3 +14,6 @@ ai-service/__pycache__
 ai-service/.env*
 !ai-model/
 !ai-model/best.pt
+
+!deploy/
+!deploy/Caddyfile
