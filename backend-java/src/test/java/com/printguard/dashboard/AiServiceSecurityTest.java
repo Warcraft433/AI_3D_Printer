@@ -131,4 +131,38 @@ class AiServiceSecurityTest {
             Files.deleteIfExists(tempDest);
         }
     }
+
+    @Test
+    void monitoringOutageCannotLookLikeACleanFrame() {
+        server.removeContext("/api/inference/detect-frame");
+        var controller = new DashboardController(null, null, null, null, null, null,
+                "http://127.0.0.1:" + port, "");
+        var response = controller.detectFrame(new MockMultipartFile("frame", new byte[]{1}), 0.35);
+        assertEquals(503, response.getStatusCode().value());
+        assertEquals(false, response.getBody().get("success"));
+        assertNull(response.getBody().get("defect_detected"));
+    }
+
+    @Test
+    void pauseRequiresPositivePrinterFeedback() {
+        var printer = Mockito.mock(OctoPrintService.class);
+        var jobs = Mockito.mock(PrintJobRepository.class);
+        var controller = new DashboardController(null, jobs, null, null, null, printer, "http://localhost", "");
+        var job = new com.printguard.jobs.PrintJobEntity();
+        job.setStatus("printing");
+        job.setAutoPauseEnabled(false);
+        assertEquals("alerted", controller.handleDefect(job));
+        Mockito.verifyNoInteractions(printer);
+        job.setAutoPauseEnabled(true);
+        Mockito.when(printer.sendJobCommand(job, "pause", "pause"))
+                .thenReturn(new OctoPrintService.CommandResult(false, false, "", "offline"))
+                .thenReturn(new OctoPrintService.CommandResult(true, false, "", "unconfirmed"))
+                .thenReturn(new OctoPrintService.CommandResult(true, true, "", null));
+        assertEquals("pause_failed", controller.handleDefect(job));
+        assertEquals("pause_unconfirmed", controller.handleDefect(job));
+        assertEquals("printing", job.getStatus());
+        Mockito.verifyNoInteractions(jobs);
+        assertEquals("paused", controller.handleDefect(job));
+        Mockito.verify(jobs).save(job);
+    }
 }

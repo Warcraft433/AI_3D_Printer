@@ -21,17 +21,28 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy trimesh scipy matplotlib networkx
+
       - name: Install PrusaSlicer on Linux
+        timeout-minutes: 5
         run: |
-          sudo add-apt-repository -y universe
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends prusa-slicer
+          # GitHub's Ubuntu runners already include the universe repository.
+          apt_options=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
+          sudo apt-get "${apt_options[@]}" -o APT::Update::Error-Mode=any update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get "${apt_options[@]}" install -y --no-install-recommends prusa-slicer
+          command -v prusa-slicer
 
       - name: Make Maven Wrapper Executable
         run: chmod +x backend-java/mvnw
 
       - name: Build and Verify with Maven
         working-directory: backend-java
+        env:
+          JAVA_TOOL_OPTIONS: -Dapi.version=1.44
+          REQUIRE_POSTGRES_TESTS: 'true'
         run: ./mvnw clean verify -B
 
   ai-service-lint-and-test:
@@ -52,7 +63,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install pytest flake8
+          pip install pytest flake8 httpx
 
       - name: Lint AI Service
         working-directory: ai-service
@@ -64,7 +75,11 @@ jobs:
 
       - name: Run Pytest
         working-directory: ai-service
-        run: pytest test_ai_service.py -v
+        run: python -m pytest test_ai_service.py -v
+
+      - name: Exercise packaged YOLO weights on sample frames
+        working-directory: ai-service
+        run: python check_detector.py
 
   frontend-build:
     name: Frontend (React 18 + Three.js + Vite) Build
@@ -84,12 +99,19 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - run: npm test
+        working-directory: frontend
+
       - name: Build Production Bundle
         working-directory: frontend
         run: npm run build
 
   docker-compose-validate-and-build:
     name: Docker Compose Validation & Build
+    env:
+      PRINTGUARD_JWT_SECRET: ci-validation-only-no-running-service-0123456789
+      SPRING_DATASOURCE_PASSWORD: ci-validation-only
+      AI_SERVICE_API_KEY: ci-validation-only
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -99,7 +121,25 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Validate Docker Compose Configuration
-        run: docker compose config
+        run: docker compose config --quiet
 
       - name: Build Docker Compose Images
         run: docker compose build --parallel
+
+      - name: Check startup and shared CAD output
+        run: |
+          docker compose up -d --no-build
+          curl --retry 40 --retry-delay 3 --retry-all-errors --fail -sS http://localhost:5173/api/health
+          curl --retry 20 --retry-delay 3 --retry-all-errors --fail -sS http://localhost:8001/health
+          curl --fail -sS -H "X-Internal-Token: $AI_SERVICE_API_KEY" -H "Content-Type: application/json" \
+            -d '{"prompt":"Chess Knight","output_path":"/app/media/test.obj"}' http://localhost:8001/api/geometry/generate
+          docker compose exec -T backend test -s /app/media/test.obj
+          docker compose exec -T redis redis-cli ping | grep PONG
+      - name: Verify login, WebSocket access, model and G-code download
+        run: |
+          python3 -m venv "$RUNNER_TEMP/printguard-tests"
+          "$RUNNER_TEMP/printguard-tests/bin/pip" install requests 'websockets>=14'
+          "$RUNNER_TEMP/printguard-tests/bin/python" tests/e2e_test.py
+      - name: Show startup errors
+        if: failure()
+        run: docker compose logs --tail 60 backend ai-service

@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any, Optional, Tuple, Union
 
 import numpy as np
-import torch
 import trimesh
 from PIL import Image
 
@@ -46,8 +45,9 @@ def is_shap_e_enabled() -> bool:
     return val in ("true", "1", "yes", "on")
 
 
-def get_device_and_dtype() -> Tuple[str, torch.dtype]:
+def get_device_and_dtype() -> Tuple[str, Any]:
     """Detects available computing device and corresponding PyTorch tensor precision."""
+    import torch
     if torch.cuda.is_available():
         try:
             gpu_name = torch.cuda.get_device_name(0)

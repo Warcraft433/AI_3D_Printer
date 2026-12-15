@@ -35,7 +35,7 @@ public record PrintJobResponse(
         String gcodeUrl = realGcode
             ? "/api/print-jobs/" + job.getId() + "/download-gcode/"
             : null;
-        boolean profileVerified = realGcode && "ready_to_print".equals(job.getStatus());
+        boolean profileVerified = realGcode && job.isPrinterProfileVerified();
 
         return new PrintJobResponse(
             job.getId(),

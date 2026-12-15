@@ -192,6 +192,10 @@ public class GenerationController {
                 if (stored.isCloudStored()) {
                     desc += " [Storage: Supabase " + stored.bucket() + "]";
                 }
+                if ("shap-e".equalsIgnoreCase(engine) && Boolean.TRUE.equals(aiResult.get("is_fallback"))
+                        && !desc.contains("[PROCEDURAL CAD FALLBACK]")) {
+                    desc = "[PROCEDURAL CAD FALLBACK] " + desc;
+                }
                 model.setErrorDetail(desc);
 
                 GeneratedModelEntity saved = modelRepository.save(model);
@@ -289,6 +293,10 @@ public class GenerationController {
                 if (stored.isCloudStored()) {
                     desc += " [Storage: Supabase " + stored.bucket() + "]";
                 }
+                if ("shap-e".equalsIgnoreCase(engine) && Boolean.TRUE.equals(aiResult.get("is_fallback"))
+                        && !desc.contains("[PROCEDURAL CAD FALLBACK]")) {
+                    desc = "[PROCEDURAL CAD FALLBACK] " + desc;
+                }
                 model.setErrorDetail(desc);
 
                 GeneratedModelEntity saved = modelRepository.save(model);
@@ -332,26 +340,24 @@ public class GenerationController {
 
     @GetMapping({"/status", "/status/"})
     public ResponseEntity<Map<String, Object>> getStatus() {
-        File cacheDir = new File("c:/Projects01/AI_3D_Printer/shap_e_model_cache");
-        boolean cacheReady = cacheDir.isDirectory() && cacheDir.list() != null && cacheDir.list().length > 0;
-
-        boolean aiOnline = false;
+        Map<String, Object> health;
         try {
-            Map<String, Object> health = aiBridgeService.checkHealth();
-            aiOnline = health != null && "UP".equalsIgnoreCase(String.valueOf(health.get("status")));
-        } catch (Exception ignored) {}
-
+            health = aiBridgeService.checkHealth();
+        } catch (Exception ignored) {
+            health = Map.of();
+        }
+        boolean text = Boolean.TRUE.equals(health.get("text_pipeline_loaded"));
+        boolean image = Boolean.TRUE.equals(health.get("image_pipeline_loaded"));
         return ResponseEntity.ok(Map.of(
-            "shape_available", false,
-            "ai_service_online", aiOnline,
-            "ai_service_url", aiBridgeService.getAiServiceUrl(),
-            "cache_ready", cacheReady,
-            "cache_dir", cacheDir.getAbsolutePath(),
-            "device", "cpu",
-            "fallback_mode", true,
+            "shape_available", text || image,
+            "text_pipeline_loaded", text,
+            "image_pipeline_loaded", image,
+            "ai_service_online", health.containsKey("service"),
+            "inference_ready", Boolean.TRUE.equals(health.get("inference_ready")),
+            "fallback_mode", !text && !image,
             "storage_mode", storageService.getStorageType(),
             "cloud_storage_active", storageService.isCloudActive(),
-            "limitation_note", "AI microservice is configured for YOLO defect detection only. Shap-E 3D model generation is in fallback demo mode."
+            "limitation_note", text && image ? "" : "Shap-E pipelines load on demand. Check the generation method for each result."
         ));
     }
 }

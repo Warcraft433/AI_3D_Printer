@@ -115,7 +115,7 @@ function ModelCard({ model, onView, onDelete, onSlice }) {
                 <div className="flex items-center gap-2 mt-2 flex-wrap">
                     <StatusBadge status={model.status} />
                     {model.is_fallback ? (
-                        <span className="status-badge border bg-warning/10 text-warning border-warning/25 text-[10px]">Demo Placeholder</span>
+                        <span className="status-badge border bg-warning/10 text-warning border-warning/25 text-[10px]">{model.is_procedural ? 'CAD fallback' : 'Demo Placeholder'}</span>
                     ) : (model.generation_method === 'procedural_cad' || model.is_procedural || model.source_type === 'procedural') ? (
                         <span className="status-badge border bg-primary/10 text-primary border-primary/25 text-[10px]">Procedural CAD</span>
                     ) : (
@@ -291,7 +291,7 @@ function ModelModal({ selected, onClose, onSlice, modelColor, setModelColor, dis
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
                     {[
                         { label: 'Status', value: selected.status },
-                        { label: 'Engine Type', value: selected.is_fallback ? 'Demo Placeholder' : ((selected.generation_method === 'procedural_cad' || selected.is_procedural || selected.source_type === 'procedural') ? 'Procedural CAD (Trimesh)' : 'AI Synthesis') },
+                        { label: 'Engine Type', value: selected.is_fallback ? (selected.is_procedural ? 'CAD fallback' : 'Demo Placeholder') : ((selected.generation_method === 'procedural_cad' || selected.is_procedural || selected.source_type === 'procedural') ? 'Procedural CAD (Trimesh)' : 'AI Synthesis') },
                         { label: 'Generation Time', value: selected.generation_time ? `${selected.generation_time}s` : '—' },
                         { label: 'Created', value: new Date(selected.created_at).toLocaleString() },
                     ].map(({ label, value }) => (

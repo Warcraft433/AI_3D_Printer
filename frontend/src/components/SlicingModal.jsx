@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Download, CheckCircle, Printer, Loader2, FileCode, Check, XCircle, Layers } from 'lucide-react';
-import api, { getWebSocketUrl } from '../services/api';
+import api, { openSocket } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import GCodePreviewModal from './GCodePreviewModal';
 
@@ -40,8 +40,7 @@ export default function SlicingModal({ isOpen, onClose, jobId, modelName }) {
             }
         }).catch(err => console.error('Status fetch error:', err));
 
-        const wsUrl = getWebSocketUrl(`/ws/print-jobs/${jobId}/`);
-        const socket = new WebSocket(wsUrl);
+        const socket = openSocket(`/ws/print-jobs/${jobId}/`);
 
         socket.onopen = () => console.log('Slicing WS Connected');
 

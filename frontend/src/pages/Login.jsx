@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Printer, LogIn, Eye, EyeOff, Lock, User, AlertCircle, Sparkles } from 'lucide-react'
+import { Printer, LogIn, Eye, EyeOff, Lock, User, AlertCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 export default function Login() {
@@ -47,11 +47,6 @@ export default function Login() {
         doLogin(trimmedUser, form.password)
     }
 
-    const handleQuickDemoLogin = () => {
-        setForm({ username: 'admin', password: 'admin123' })
-        doLogin('admin', 'admin123')
-    }
-
     return (
         <div className="min-h-screen bg-surface flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-secondary/5 pointer-events-none" />
@@ -66,16 +61,6 @@ export default function Login() {
                 <div className="glass-card">
                     <div className="flex items-center justify-between mb-6">
                         <h2 className="text-xl font-bold text-white">Sign In</h2>
-                        <button
-                            type="button"
-                            onClick={handleQuickDemoLogin}
-                            disabled={loading}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary/30 border border-primary/30 text-xs font-medium transition-all"
-                            title="Instant Login as admin / admin123"
-                        >
-                            <Sparkles size={13} />
-                            <span>Quick Demo Login</span>
-                        </button>
                     </div>
 
                     {error && (

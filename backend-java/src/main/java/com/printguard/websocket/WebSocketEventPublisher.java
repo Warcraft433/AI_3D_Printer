@@ -19,8 +19,8 @@ public class WebSocketEventPublisher {
         this.modelGenerationHandler = modelGenerationHandler;
     }
 
-    public void publishDashboardAlert(Map<String, Object> alertData) {
-        dashboardHandler.broadcast(Map.of(
+    public void publishDashboardAlert(Long owner, Map<String, Object> alertData) {
+        dashboardHandler.broadcast(owner, Map.of(
             "type", "ai_defect_alert",
             "data", alertData
         ));

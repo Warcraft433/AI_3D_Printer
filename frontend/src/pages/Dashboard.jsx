@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Cpu, Printer, Zap, AlertTriangle, Activity, Clock, BarChart3, TrendingUp } from 'lucide-react'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { motion, AnimatePresence } from 'framer-motion'
-import api, { getWebSocketUrl } from '../services/api'
+import api, { openSocket } from '../services/api'
 
 function StatCard({ icon: Icon, label, value, sub, color = 'primary' }) {
     const colors = { 
@@ -53,8 +53,7 @@ export default function Dashboard() {
         fetchStats()
         const interval = setInterval(fetchStats, 10000)
 
-        const wsUrl = getWebSocketUrl('/ws/dashboard/')
-        const socket = new WebSocket(wsUrl)
+        const socket = openSocket('/ws/dashboard/')
 
         socket.onmessage = (e) => {
             const data = JSON.parse(e.data)
@@ -121,7 +120,7 @@ export default function Dashboard() {
                                 <p className="text-xs text-muted font-bold uppercase tracking-widest">System Response</p>
                                 <p className="text-sm text-white font-semibold flex items-center gap-2">
                                     <span className="w-2 h-2 rounded-full bg-danger shadow-[0_0_8px_#ef4444]" />
-                                    {alert.action || "Printing Paused Automatically"}
+                                    {alert.action || "Check printer status"}
                                 </p>
                             </div>
 

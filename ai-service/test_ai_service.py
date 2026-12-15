@@ -5,10 +5,28 @@ import unittest
 from pathlib import Path
 from fastapi.testclient import TestClient
 from app import app
+from unittest.mock import patch, Mock
+import numpy as np
+import cv2
 
 class AIServiceTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
+
+    @patch("app._ready", False)
+    @patch("app._model")
+    def test_inference_failure_and_recovery(self, model):
+        frame = cv2.imencode(".jpg", np.zeros((32, 32, 3), dtype=np.uint8))[1].tobytes()
+        def send():
+            return self.client.post("/api/inference/detect-frame",
+                                    files={"file": ("frame.jpg", frame, "image/jpeg")})
+        model.predict.side_effect = RuntimeError("offline")
+        self.assertEqual(send().status_code, 503)
+        self.assertFalse(self.client.get("/health").json()["inference_ready"])
+        model.predict.side_effect = None
+        model.predict.return_value = [Mock(names={0: "Spaghetti"}, boxes=[])]
+        self.assertEqual(send().json()["detections"], [])
+        self.assertTrue(self.client.get("/health").json()["inference_ready"])
 
     def test_health_endpoint(self):
         response = self.client.get("/health")
@@ -173,10 +191,10 @@ class AIServiceTests(unittest.TestCase):
             self.assertEqual(resp.status_code, 400) # Passes auth, fails on empty file
             self.assertIn("empty", resp.json().get("detail", ""))
 
-            # Health probe reflects UP state when token is configured
+            # A valid key cannot make an unloaded model ready.
             resp_health = self.client.get("/health")
             self.assertEqual(resp_health.status_code, 200)
-            self.assertEqual(resp_health.json().get("status"), "UP")
+            self.assertEqual(resp_health.json().get("status"), "DEGRADED")
             self.assertTrue(resp_health.json().get("security_configured"))
         finally:
             os.environ.pop("ENVIRONMENT", None)
@@ -205,26 +223,26 @@ class AIServiceTests(unittest.TestCase):
 
     def test_text_to_3d_shap_e_with_mocked_pipeline(self):
         import unittest.mock as mock
-        import torch
+        import trimesh
         from types import SimpleNamespace
         import shap_e_service
 
         # Create a mock mesh with verts and faces
-        mock_mesh = SimpleNamespace(
-            verts=torch.tensor([
+        mock_mesh = trimesh.Trimesh(
+            vertices=[
                 [-1.0, -1.0, 0.0],
                 [1.0, -1.0, 0.0],
                 [1.0, 1.0, 0.0],
                 [-1.0, 1.0, 0.0],
                 [0.0, 0.0, 2.0]
-            ], dtype=torch.float32),
-            faces=torch.tensor([
+            ],
+            faces=[
                 [0, 1, 4],
                 [1, 2, 4],
                 [2, 3, 4],
                 [3, 0, 4],
                 [0, 3, 2]
-            ], dtype=torch.long)
+            ]
         )
         mock_output = SimpleNamespace(images=[mock_mesh])
         mock_pipe = mock.MagicMock(return_value=mock_output)
@@ -318,26 +336,26 @@ class AIServiceTests(unittest.TestCase):
 
     def test_image_to_3d_with_mocked_pipeline(self):
         import unittest.mock as mock
-        import torch
+        import trimesh
         import io
         from PIL import Image
         from types import SimpleNamespace
 
-        mock_mesh = SimpleNamespace(
-            verts=torch.tensor([
+        mock_mesh = trimesh.Trimesh(
+            vertices=[
                 [-2.0, -2.0, 0.0],
                 [2.0, -2.0, 0.0],
                 [2.0, 2.0, 0.0],
                 [-2.0, 2.0, 0.0],
                 [0.0, 0.0, 4.0]
-            ], dtype=torch.float32),
-            faces=torch.tensor([
+            ],
+            faces=[
                 [0, 1, 4],
                 [1, 2, 4],
                 [2, 3, 4],
                 [3, 0, 4],
                 [0, 3, 2]
-            ], dtype=torch.long)
+            ]
         )
         mock_output = SimpleNamespace(images=[mock_mesh])
         mock_pipe = mock.MagicMock(return_value=mock_output)

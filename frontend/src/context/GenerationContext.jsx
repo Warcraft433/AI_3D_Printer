@@ -6,7 +6,7 @@
  * and back, the loaded model and timer stay preserved.
  */
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
-import api, { getWebSocketUrl } from '../services/api'
+import api, { openSocket } from '../services/api'
 
 const GenerationContext = createContext(null)
 
@@ -107,8 +107,7 @@ export function GenerationProvider({ children }) {
     const startWebSocket = useCallback((modelId, setter, stopTimerFn, wsRef_) => {
         if (wsRef_.current) wsRef_.current.close()
 
-        const wsUrl = getWebSocketUrl(`/ws/generation/${modelId}/`)
-        const ws = new WebSocket(wsUrl)
+        const ws = openSocket(`/ws/generation/${modelId}/`)
         wsRef_.current = ws
 
         ws.onmessage = (event) => {

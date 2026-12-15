@@ -138,7 +138,7 @@ class ModelControllerTest {
         assertEquals("modeltestuser", entity.getUser().getUsername());
         assertTrue(entity.getFilePath().endsWith(".obj"));
 
-        Path fullPath = Paths.get("c:/Projects01/AI_3D_Printer/media", entity.getFilePath());
+        Path fullPath = Paths.get("target/test-media", entity.getFilePath());
         assertTrue(Files.exists(fullPath), "Model file must be stored on disk");
         assertTrue(Files.size(fullPath) > 500, "Model file size must be non-trivial");
     }

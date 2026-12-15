@@ -3,7 +3,6 @@ import {
     LayoutDashboard, Sparkles, ImageIcon, Folder,
     Brain, Printer, Settings, ChevronLeft, ChevronRight, Usb, ListOrdered
 } from 'lucide-react'
-import { useAuth } from '../context/AuthContext'
 
 const NAV = [
     { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
@@ -20,9 +19,9 @@ export default function Sidebar({ collapsed, setCollapsed }) {
     const location = useLocation()
 
     return (
-        <aside className={`flex flex-col bg-card border-r border-border transition-all duration-300 ${collapsed ? 'w-16' : 'w-60'}`}>
+        <aside className={`order-last flex shrink-0 flex-col border-t border-border bg-card md:order-none md:border-r md:border-t-0 md:transition-all md:duration-300 ${collapsed ? 'md:w-16' : 'md:w-60'}`}>
             {/* Logo */}
-            <div className="flex items-center gap-3 px-4 py-5 border-b border-border">
+            <div className="hidden items-center gap-3 px-4 py-5 border-b border-border md:flex">
                 <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center flex-shrink-0 shadow-glow">
                     <Printer size={16} className="text-white" />
                 </div>
@@ -35,7 +34,7 @@ export default function Sidebar({ collapsed, setCollapsed }) {
             </div>
 
             {/* Navigation */}
-            <nav className="flex-1 px-2 py-4 space-y-1 overflow-y-auto">
+            <nav aria-label="Main navigation" className="flex flex-1 gap-1 overflow-x-auto px-2 py-2 md:block md:space-y-1 md:overflow-y-auto md:py-4">
                 {NAV.map(({ to, icon: Icon, label }) => {
                     const currentUrl = location.pathname + location.search
                     const isActive = to.includes('?')
@@ -47,21 +46,22 @@ export default function Sidebar({ collapsed, setCollapsed }) {
                             key={to}
                             to={to}
                             end={to === '/'}
-                            className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all group
+                            aria-label={label}
+                            className={`flex min-h-11 shrink-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-[11px] font-medium transition-all md:flex-row md:justify-start md:gap-3 md:px-3 md:text-sm
                ${isActive
                                     ? 'bg-primary/15 text-primary border border-primary/25 shadow-glow'
                                     : 'text-muted hover:text-white hover:bg-white/5'}`
                             }
                         >
                             <Icon size={18} className="flex-shrink-0" />
-                            {!collapsed && <span>{label}</span>}
+                            <span className={collapsed ? "md:hidden" : undefined}>{label}</span>
                         </NavLink>
                     )
                 })}
             </nav>
 
             {/* Collapse toggle */}
-            <div className="border-t border-border p-2">
+            <div className="hidden border-t border-border p-2 md:block">
                 <button
                     onClick={() => setCollapsed(!collapsed)}
                     className="flex items-center justify-center w-full py-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-all"

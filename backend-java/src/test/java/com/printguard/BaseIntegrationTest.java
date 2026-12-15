@@ -29,6 +29,7 @@ public abstract class BaseIntegrationTest {
             isDockerRunning = DockerClientFactory.instance().isDockerAvailable();
             if (isDockerRunning) {
                 postgresContainer = new PostgreSQLContainer<>("postgres:16-alpine")
+                        .withInitScript("postgres-roles.sql")
                         .withDatabaseName("printguard_test")
                         .withUsername("printguard_test_user")
                         .withPassword("test_secret_pass");
@@ -45,12 +46,16 @@ public abstract class BaseIntegrationTest {
 
     @DynamicPropertySource
     static void configureDynamicProperties(DynamicPropertyRegistry registry) {
+        if (!isDockerRunning && Boolean.parseBoolean(System.getenv("REQUIRE_POSTGRES_TESTS"))) {
+            throw new IllegalStateException("PostgreSQL integration tests required but Testcontainers is unavailable");
+        }
         if (isDockerRunning && postgresContainer != null && postgresContainer.isRunning()) {
             registry.add("spring.datasource.url", postgresContainer::getJdbcUrl);
             registry.add("spring.datasource.username", postgresContainer::getUsername);
             registry.add("spring.datasource.password", postgresContainer::getPassword);
             registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
             registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+            registry.add("spring.jpa.properties.hibernate.dialect", () -> "org.hibernate.dialect.PostgreSQLDialect");
             registry.add("spring.flyway.enabled", () -> "true");
         }
     }

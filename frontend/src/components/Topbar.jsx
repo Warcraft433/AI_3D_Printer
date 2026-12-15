@@ -20,14 +20,14 @@ export default function Topbar() {
     const title = PAGE_TITLES[pathname] || 'AI 3D Printer'
 
     return (
-        <header className="flex items-center justify-between px-6 py-4 border-b border-border bg-card/50 backdrop-blur-sm relative z-30">
+        <header className="flex items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-4 border-b border-border bg-card/50 backdrop-blur-sm relative z-30">
             <div>
-                <h1 className="text-lg font-bold text-white">{title}</h1>
-                <p className="text-xs text-muted">AI-Enhanced 3D Printer · B.Tech FYP</p>
+                <h1 className="text-base sm:text-lg font-bold text-white">{title}</h1>
+                <p className="hidden text-xs text-muted sm:block">AI-Enhanced 3D Printer · B.Tech FYP</p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-3">
                 <NotificationDropdown />
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-border">
+                <div className="hidden items-center gap-2 sm:flex px-3 py-1.5 rounded-lg bg-white/5 border border-border">
                     <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
                         <User size={14} className="text-white" />
                     </div>
@@ -37,7 +37,7 @@ export default function Topbar() {
                     onClick={logout}
                     title="Sign Out"
                     aria-label="Sign Out"
-                    className="p-2 rounded-lg text-muted hover:text-danger hover:bg-danger/10 transition-all"
+                    className="grid min-h-11 min-w-11 place-items-center rounded-lg text-muted hover:text-danger hover:bg-danger/10 transition-all"
                 >
                     <LogOut size={18} />
                 </button>

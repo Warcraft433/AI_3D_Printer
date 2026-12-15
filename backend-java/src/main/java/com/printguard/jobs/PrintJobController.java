@@ -185,6 +185,7 @@ public class PrintJobController {
             initial.setStatus("ready_to_print");
             initial.setProgress(100);
             initial.setEstimatedTime(result.estimatedTime());
+            initial.setPrinterProfileVerified(result.printerProfileVerified());
 
             try {
                 byte[] gcodeBytes = java.nio.file.Files.readAllBytes(destGcode);
@@ -251,7 +252,7 @@ public class PrintJobController {
             boolean wasHardwareActive = "printing".equals(job.getStatus()) || "paused".equals(job.getStatus());
 
             if (wasHardwareActive && "cancelled".equals(newStatus)) {
-                OctoPrintService.CommandResult result = octoPrintService.sendJobCommand("cancel", null);
+                OctoPrintService.CommandResult result = octoPrintService.sendJobCommand(job, "cancel", null);
                 if (!result.hardwareConfirmed()) {
                     return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
                         "error", "Cannot cancel active print on hardware: " + result.error(),
@@ -261,7 +262,7 @@ public class PrintJobController {
                 }
                 hardwareConfirmed = true;
             } else if (wasHardwareActive && "paused".equals(newStatus)) {
-                OctoPrintService.CommandResult result = octoPrintService.sendJobCommand("pause", "pause");
+                OctoPrintService.CommandResult result = octoPrintService.sendJobCommand(job, "pause", "pause");
                 if (!result.hardwareConfirmed()) {
                     return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
                         "error", "Cannot pause active print on hardware: " + result.error(),
@@ -270,19 +271,8 @@ public class PrintJobController {
                     ));
                 }
                 hardwareConfirmed = true;
-            } else if ("printing".equals(newStatus) || "completed".equals(newStatus)) {
-                Map<String, Object> probe = octoPrintService.probe();
-                boolean isOnline = Boolean.TRUE.equals(probe.get("online"));
-                if (!isOnline) {
-                    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
-                        "error", "Cannot report print job as [" + newStatus + "]: printer hardware / OctoPrint is unreachable.",
-                        "hardware_confirmed", false,
-                        "limitation_note", "Physical printer / OctoPrint is offline. Real hardware printer operations cannot be executed."
-                    ));
-                }
-                hardwareConfirmed = true;
-            } else {
-                hardwareConfirmed = false;
+            } else if (!"cancelled".equals(newStatus)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use the dedicated printer action");
             }
             if ("cancelled".equals(newStatus)) {
                 job.setErrorDetail("Print job was cancelled by user.");
@@ -315,10 +305,25 @@ public class PrintJobController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot start print: No genuine sliced G-code exists for this job.");
         }
 
-        OctoPrintService.CommandResult result = octoPrintService.sendJobCommand("start", null);
+        if ("paused".equals(job.getStatus())) return resumePrint(id);
+        if (!octoPrintService.isConnected()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                    "error", "Printer offline", "hardware_confirmed", false, "limitation_note", "OctoPrint offline"));
+        }
+        if (!job.isPrinterProfileVerified()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                    "error", "Check the configured printer profile and slice again.", "hardware_confirmed", false));
+        }
+        OctoPrintService.CommandResult result;
+        try {
+            byte[] content = storageService.loadGCodeContent(job);
+            result = octoPrintService.startFile(Path.of(job.getGcodePath()).getFileName().toString(), content);
+        } catch (java.io.IOException ex) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Job G-code unavailable");
+        }
         if (!result.hardwareConfirmed()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
-                "error", "Cannot start print: printer hardware / OctoPrint is unreachable.",
+                "error", result.error() + ". " + result.limitationNote(),
                 "hardware_confirmed", false,
                 "limitation_note", result.limitationNote()
             ));
@@ -332,10 +337,7 @@ public class PrintJobController {
             saved.getId(),
             "printing",
             saved.getProgress(),
-            Map.of(
-                "tool0", Map.of("actual", 215.0, "target", 215.0),
-                "bed", Map.of("actual", 60.0, "target", 60.0)
-            ),
+            Map.of(),
             ""
         );
 
@@ -352,10 +354,10 @@ public class PrintJobController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Print job not found"));
         securityUtils.verifyOwnershipOrAdmin(job.getModel().getUser(), "pause this print job");
 
-        OctoPrintService.CommandResult result = octoPrintService.sendJobCommand("pause", "pause");
+        OctoPrintService.CommandResult result = octoPrintService.sendJobCommand(job, "pause", "pause");
         if (!result.hardwareConfirmed()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
-                "error", "Cannot pause print: printer hardware / OctoPrint is unreachable.",
+                "error", "Pause not confirmed: " + result.error(),
                 "hardware_confirmed", false,
                 "limitation_note", result.limitationNote()
             ));
@@ -378,7 +380,7 @@ public class PrintJobController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Print job not found"));
         securityUtils.verifyOwnershipOrAdmin(job.getModel().getUser(), "resume this print job");
 
-        OctoPrintService.CommandResult result = octoPrintService.sendJobCommand("pause", "resume");
+        OctoPrintService.CommandResult result = octoPrintService.sendJobCommand(job, "pause", "resume");
         if (!result.hardwareConfirmed()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
                 "error", "Cannot resume print: printer hardware / OctoPrint is unreachable.",
@@ -406,7 +408,7 @@ public class PrintJobController {
 
         boolean wasActive = "printing".equals(job.getStatus()) || "paused".equals(job.getStatus());
         if (wasActive) {
-            OctoPrintService.CommandResult result = octoPrintService.sendJobCommand("cancel", null);
+            OctoPrintService.CommandResult result = octoPrintService.sendJobCommand(job, "cancel", null);
             if (!result.hardwareConfirmed()) {
                 return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
                     "error", "Cannot cancel active print: printer hardware / OctoPrint is unreachable.",

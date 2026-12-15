@@ -36,6 +36,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             token = authHeader.substring(7).trim();
+        } else if (request.getRequestURI().startsWith("/ws/")) {
+            String protocols = request.getHeader("Sec-WebSocket-Protocol");
+            if (protocols != null) {
+                for (String protocol : protocols.split(",")) {
+                    if (protocol.trim().startsWith("auth.")) {
+                        token = protocol.trim().substring(5);
+                        break;
+                    }
+                }
+            }
         } else {
             String queryToken = request.getParameter("token");
             if (queryToken != null && !queryToken.isBlank()) {

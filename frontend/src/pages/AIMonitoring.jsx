@@ -1,17 +1,18 @@
+import { frameSummary, pauseMessage } from '../services/monitoring.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { Camera, CameraOff, AlertTriangle, ShieldCheck, RefreshCw, Volume2, VolumeX, Eye, PauseCircle, PlayCircle, Settings2 } from 'lucide-react'
 import { usePrinter } from '../context/PrinterContext'
 import api from '../services/api'
 
 export default function AIMonitoring() {
-    const { isConnected, printState, pausePrint, resumePrint } = usePrinter()
+    const { isConnected, pausePrint } = usePrinter()
 
     // Camera State
     const [devices, setDevices] = useState([])
     const [selectedDeviceId, setSelectedDeviceId] = useState('')
     const [isStreaming, setIsStreaming] = useState(false)
+    const [monitor, setMonitor] = useState("Camera off")
     const [isDetecting, setIsDetecting] = useState(false)
-    const [fps, setFps] = useState(0)
 
     // Detection State
     const [detections, setDetections] = useState([])
@@ -65,6 +66,7 @@ export default function AIMonitoring() {
     // 2. Start Camera Stream
     const startCamera = async (deviceId) => {
         stopCamera()
+        setMonitor("Connecting")
         try {
             const constraints = {
                 video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' },
@@ -79,6 +81,8 @@ export default function AIMonitoring() {
             setIsStreaming(true)
             setIsDetecting(true)
         } catch (err) {
+            stopCamera()
+            setMonitor("Camera unavailable")
             console.error('Failed to access webcam:', err)
             alert(`Camera access failed: ${err.message}. Please allow camera permissions.`)
         }
@@ -97,6 +101,7 @@ export default function AIMonitoring() {
             clearInterval(detectionTimerRef.current)
             detectionTimerRef.current = null
         }
+        setMonitor("Camera off")
         setIsStreaming(false)
         setIsDetecting(false)
         setDetections([])
@@ -136,11 +141,17 @@ export default function AIMonitoring() {
     useEffect(() => {
         if (!isStreaming || !isDetecting) return
 
-        let lastTime = Date.now()
-        let framesCount = 0
+        const controller = new AbortController()
+        let busy = false
+        setMonitor("Connecting")
 
         const runDetection = async () => {
-            if (!videoRef.current || videoRef.current.readyState < 2) return
+            if (busy) return
+            if (!videoRef.current || videoRef.current.readyState < 2) {
+                setMonitor("Waiting for camera")
+                setDetections([])
+                return
+            }
 
             const video = videoRef.current
             const canvas = document.createElement('canvas')
@@ -149,8 +160,15 @@ export default function AIMonitoring() {
             const ctx = canvas.getContext('2d')
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
 
+            busy = true
             canvas.toBlob(async (blob) => {
-                if (!blob) return
+                if (controller.signal.aborted) return
+                if (!blob) {
+                    busy = false
+                    setMonitor("Monitoring unavailable")
+                    setDetections([])
+                    return
+                }
 
                 const formData = new FormData()
                 formData.append('frame', blob, 'webcam.jpg')
@@ -158,45 +176,40 @@ export default function AIMonitoring() {
 
                 try {
                     const res = await api.post('/dashboard/detect-frame/', formData, {
-                        headers: { 'Content-Type': 'multipart/form-data' }
+                        timeout: 20000, signal: controller.signal
                     })
 
-                    if (res.data && res.data.success) {
-                        const newDetections = res.data.detections || []
-                        setDetections(newDetections)
+                    if (controller.signal.aborted) return
+                    const { newDetections, topDefect } = frameSummary(res.data, canvas.width, canvas.height)
+                    setMonitor("AI active")
+                    setDetections(newDetections)
 
-                        // Update FPS counter
-                        framesCount++
-                        const now = Date.now()
-                        if (now - lastTime >= 2000) {
-                            setFps(Math.round((framesCount / (now - lastTime)) * 1000))
-                            framesCount = 0
-                            lastTime = now
-                        }
+                    if (res.data.defect_detected) {
+                        setDefectAlert({
+                            action: pauseMessage(res.data.action),
+                            label: topDefect.label,
+                            confidence: topDefect.confidence,
+                            time: res.data.timestamp || new Date().toLocaleTimeString()
+                        })
 
-                        if (res.data.defect_detected) {
-                            const topDefect = newDetections[0]
-                            setDefectAlert({
-                                label: topDefect.label,
+                        playDefectAlarm()
+
+                        setDefectLogs(prev => [
+                            {
+                                id: Date.now(),
+                                error_type: topDefect.label,
                                 confidence: topDefect.confidence,
                                 time: res.data.timestamp || new Date().toLocaleTimeString()
-                            })
-
-                            playDefectAlarm()
-
-                            setDefectLogs(prev => [
-                                {
-                                    id: Date.now(),
-                                    error_type: topDefect.label,
-                                    confidence: topDefect.confidence,
-                                    time: res.data.timestamp || new Date().toLocaleTimeString()
-                                },
-                                ...prev.slice(0, 20)
-                            ])
-                        }
+                            },
+                            ...prev.slice(0, 20)
+                        ])
                     }
                 } catch (err) {
-                    console.warn('Frame detection request error:', err.message)
+                    if (controller.signal.aborted) return
+                    setMonitor("Monitoring unavailable")
+                    setDetections([])
+                } finally {
+                    busy = false
                 }
             }, 'image/jpeg', 0.8)
         }
@@ -204,6 +217,7 @@ export default function AIMonitoring() {
         detectionTimerRef.current = setInterval(runDetection, 1200) // Every 1.2s
 
         return () => {
+            controller.abort()
             if (detectionTimerRef.current) {
                 clearInterval(detectionTimerRef.current)
                 detectionTimerRef.current = null
@@ -217,11 +231,11 @@ export default function AIMonitoring() {
     }, [])
 
     return (
-        <div className="space-y-6 pb-12">
+        <div className="mx-auto max-w-screen-2xl space-y-4 pb-6 sm:space-y-6">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/20 text-primary border border-primary/30">
                             YOLOv8 Computer Vision
                         </span>
@@ -230,20 +244,21 @@ export default function AIMonitoring() {
                         </span>
                     </div>
                     <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">AI Print Error Monitoring</h1>
-                    <p className="text-sm text-muted">Direct browser webcam feed with real-time spaghetti and defect detection</p>
+                    <p className="text-sm text-muted">Monitor your print for spaghetti defects using a webcam.</p>
                 </div>
 
                 {/* Quick Controls */}
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-xl border border-border bg-surface p-2 sm:flex sm:flex-wrap sm:items-center sm:border-0 sm:bg-transparent sm:p-0">
                     {/* Camera Selector */}
                     {devices.length > 0 && (
                         <select
+                            aria-label="Camera"
                             value={selectedDeviceId}
                             onChange={(e) => {
                                 setSelectedDeviceId(e.target.value)
                                 if (isStreaming) startCamera(e.target.value)
                             }}
-                            className="bg-surface/80 border border-border text-white text-xs rounded-lg px-3 py-2 outline-none focus:border-primary"
+                            className="bg-surface/80 border border-border text-white min-w-0 min-h-11 text-sm rounded-lg px-3 outline-none focus:border-primary"
                         >
                             {devices.map((d, i) => (
                                 <option key={d.deviceId || i} value={d.deviceId}>
@@ -256,8 +271,8 @@ export default function AIMonitoring() {
                     {/* Audio Alarm Toggle */}
                     <button
                         onClick={() => setAudioAlertEnabled(!audioAlertEnabled)}
-                        title={audioAlertEnabled ? "Mute Alarm" : "Enable Alarm"}
-                        className={`p-2 rounded-lg border transition-all ${audioAlertEnabled ? 'bg-primary/20 border-primary/40 text-primary' : 'bg-surface border-border text-slate-500'}`}
+                        aria-label={audioAlertEnabled ? "Mute Alarm" : "Enable Alarm"}
+                        className={`col-start-2 row-start-1 grid min-h-11 min-w-11 place-items-center rounded-lg border transition-all ${audioAlertEnabled ? 'bg-primary/20 border-primary/40 text-primary' : 'bg-surface border-border text-slate-500'}`}
                     >
                         {audioAlertEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
                     </button>
@@ -266,7 +281,7 @@ export default function AIMonitoring() {
                     {!isStreaming ? (
                         <button
                             onClick={() => startCamera(selectedDeviceId)}
-                            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-sm font-semibold rounded-lg shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
+                            className="col-span-2 flex min-h-11 items-center justify-center gap-2 px-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-sm font-semibold rounded-lg shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
                         >
                             <Camera className="w-4 h-4" />
                             Start Webcam
@@ -274,7 +289,7 @@ export default function AIMonitoring() {
                     ) : (
                         <button
                             onClick={stopCamera}
-                            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white text-sm font-semibold rounded-lg shadow-lg shadow-red-500/20 transition-all cursor-pointer"
+                            className="col-span-2 flex min-h-11 items-center justify-center gap-2 px-4 bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white text-sm font-semibold rounded-lg shadow-lg shadow-red-500/20 transition-all cursor-pointer"
                         >
                             <CameraOff className="w-4 h-4" />
                             Stop Camera
@@ -285,7 +300,7 @@ export default function AIMonitoring() {
 
             {/* Defect Alert Banner */}
             {defectAlert && (
-                <div className="bg-rose-500/10 border-2 border-rose-500/50 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 animate-pulse shadow-lg shadow-rose-500/20">
+                <div className="bg-rose-500/10 border-2 border-rose-500/50 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-lg shadow-rose-500/20">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
                             <AlertTriangle className="w-6 h-6" />
@@ -293,7 +308,7 @@ export default function AIMonitoring() {
                         <div>
                             <h3 className="font-bold text-rose-300 text-base">⚠️ DEFECT DETECTED: {defectAlert.label}</h3>
                             <p className="text-xs text-rose-200/80">
-                                Confidence: <strong>{(defectAlert.confidence * 100).toFixed(0)}%</strong> · Detected at {defectAlert.time}
+                                Confidence: <strong>{(defectAlert.confidence * 100).toFixed(0)}%</strong> · Detected at {defectAlert.time} · {defectAlert.action}
                             </p>
                         </div>
                     </div>
@@ -319,9 +334,9 @@ export default function AIMonitoring() {
             )}
 
             {/* Video & AI Canvas Container */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:gap-6">
                 {/* Main Video Viewport */}
-                <div className="lg:col-span-2 bg-surface border border-border/60 rounded-2xl p-4 flex flex-col gap-3 shadow-xl">
+                <div className="min-w-0 xl:col-span-2 bg-surface border border-border/60 rounded-2xl p-2.5 sm:p-4 flex flex-col gap-3 shadow-xl">
                     <div className="relative aspect-video bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center border border-white/5">
                         {/* Native Video Element */}
                         <video
@@ -333,76 +348,75 @@ export default function AIMonitoring() {
 
                         {/* Off-screen Overlay Bounding Boxes */}
                         {isStreaming && detections.length > 0 && (
-                            <div className="absolute inset-0 pointer-events-none">
-                                {detections.map((det, idx) => (
-                                    <div
-                                        key={idx}
-                                        style={{
-                                            position: 'absolute',
-                                            left: `${det.box.norm_x1 * 100}%`,
-                                            top: `${det.box.norm_y1 * 100}%`,
-                                            width: `${(det.box.norm_x2 - det.box.norm_x1) * 100}%`,
-                                            height: `${(det.box.norm_y2 - det.box.norm_y1) * 100}%`,
-                                        }}
-                                        className="border-2 border-rose-500 bg-rose-500/10 rounded transition-all"
-                                    >
-                                        <span className="absolute -top-6 left-0 bg-rose-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
-                                            {det.label} ({(det.confidence * 100).toFixed(0)}%)
-                                        </span>
-                                    </div>
-                                ))}
+                            <div className="absolute inset-0 pointer-events-none grid place-items-center">
+                                <div className="relative max-h-full max-w-full" style={{ width: 'min(100%, ' + (videoRef.current.videoWidth / videoRef.current.videoHeight * 56.25) + '%)', aspectRatio: videoRef.current.videoWidth / videoRef.current.videoHeight }}>
+                                    {detections.map((det, idx) => (
+                                        <div
+                                            key={idx}
+                                            style={{
+                                                position: 'absolute',
+                                                left: `${det.box.norm_x1 * 100}%`,
+                                                top: `${det.box.norm_y1 * 100}%`,
+                                                width: `${(det.box.norm_x2 - det.box.norm_x1) * 100}%`,
+                                                height: `${(det.box.norm_y2 - det.box.norm_y1) * 100}%`,
+                                            }}
+                                            className="border-2 border-rose-500 bg-rose-500/10 rounded transition-all"
+                                        >
+                                            <span className="absolute -top-6 left-0 bg-rose-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
+                                                {det.label} ({(det.confidence * 100).toFixed(0)}%)
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         )}
 
                         {/* Standby Placeholder */}
                         {!isStreaming && (
-                            <div className="flex flex-col items-center gap-3 text-center p-6">
-                                <div className="w-16 h-16 rounded-full bg-surface/80 border border-border flex items-center justify-center text-slate-500">
+                            <div className="flex flex-col items-center gap-2 p-3 text-center sm:gap-3 sm:p-6">
+                                <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-surface/80 border border-border flex items-center justify-center text-slate-500">
                                     <Camera className="w-8 h-8" />
                                 </div>
                                 <div>
                                     <h3 className="text-white font-semibold text-sm">Webcam is Inactive</h3>
                                     <p className="text-xs text-muted max-w-sm mt-1">
-                                        Click <strong>"Start Webcam"</strong> above to begin direct browser video analysis with YOLOv8.
+                                        Start the webcam to monitor your print.
                                     </p>
                                 </div>
                             </div>
                         )}
 
-                        {/* Stream Stats Overlay */}
-                        {isStreaming && (
-                            <div className="absolute top-3 left-3 bg-slate-900/80 backdrop-blur border border-white/10 text-[11px] text-white px-2.5 py-1 rounded-md flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                                <span>AI Active</span>
-                                <span className="text-slate-400">|</span>
-                                <span className="text-slate-300">{detections.length} Boxes</span>
-                            </div>
-                        )}
                     </div>
 
-                    {/* Footer Controls & Confidence Slider */}
-                    <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-border/40 text-xs">
-                        <div className="flex items-center gap-3">
-                            <span className="text-muted flex items-center gap-1.5">
-                                <Settings2 className="w-3.5 h-3.5" />
-                                Detection Sensitivity:
-                            </span>
+                    <div className="grid gap-3 px-1 pb-1 text-sm sm:px-0">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 py-2">
+                            <div className="flex items-center gap-2">
+                                <span className="text-muted">Detection status</span>
+                                <span role="status" className={monitor === "AI active" ? "text-emerald-400 font-medium" : "text-amber-400"}>
+                                    {monitor}
+                                </span>
+                            </div>
+                            {monitor === "AI active" && (
+                                <span className="text-muted">{detections.length} {detections.length === 1 ? 'box' : 'boxes'}</span>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 sm:grid-cols-[auto_minmax(4rem,1fr)_auto]">
+                            <label htmlFor="detection-sensitivity" className="flex items-center gap-2 text-muted">
+                                <Settings2 className="h-4 w-4" aria-hidden="true" />
+                                Detection sensitivity
+                            </label>
                             <input
+                                id="detection-sensitivity"
                                 type="range"
                                 min="0.1"
                                 max="0.9"
                                 step="0.05"
                                 value={confThreshold}
-                                onChange={(e) => setConfThreshold(parseFloat(e.target.value))}
-                                className="w-24 accent-primary cursor-pointer"
+                                onChange={(e) => setConfThreshold(Number(e.target.value))}
+                                className="col-span-2 row-start-2 h-9 w-full cursor-pointer accent-primary sm:col-span-1 sm:row-start-auto"
                             />
-                            <span className="text-white font-semibold">{(confThreshold * 100).toFixed(0)}%</span>
-                        </div>
-
-                        <div className="flex items-center gap-2 text-muted">
-                            <span>Status:</span>
-                            <span className={isConnected ? "text-emerald-400 font-medium" : "text-amber-400"}>
-                                {printState}
+                            <span className="col-start-2 row-start-1 text-right font-semibold text-white sm:col-start-auto sm:row-start-auto">
+                                {Math.round(confThreshold * 100)}%
                             </span>
                         </div>
                     </div>
@@ -419,11 +433,11 @@ export default function AIMonitoring() {
                             <span className="text-[11px] text-muted">{defectLogs.length} Events</span>
                         </div>
 
-                        <div className="mt-3 space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                        <div className="mt-3 space-y-2 sm:max-h-[380px] sm:overflow-y-auto sm:pr-1">
                             {defectLogs.length === 0 ? (
                                 <div className="text-center py-12 text-muted text-xs">
                                     <Eye className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                                    No defects detected yet. Your prints are looking clean!
+                                    No defect alerts recorded in this session.
                                 </div>
                             ) : (
                                 defectLogs.map((log) => (

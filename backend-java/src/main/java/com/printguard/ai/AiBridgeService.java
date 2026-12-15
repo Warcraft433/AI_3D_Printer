@@ -15,7 +15,6 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -121,7 +120,7 @@ public class AiBridgeService {
                     .body(Map.of(
                             "prompt", prompt,
                             "output_path", dest != null ? dest.toAbsolutePath().toString() : "",
-                            "format", "obj"
+                            "format", dest != null && dest.toString().endsWith(".stl") ? "stl" : "obj"
                     ))
                     .retrieve()
                     .body(Map.class);
@@ -342,44 +341,27 @@ public class AiBridgeService {
         }
         try {
             Files.createDirectories(dest.getParent());
-            File pyExe = null;
-            for (String pyPath : List.of(
-                    "c:/Projects01/AI_3D_Printer/venv/Scripts/python.exe",
-                    "c:/Projects01/AI_3D_Printer/.venv/Scripts/python.exe",
-                    "c:/Projects01/AI_3D_Printer/legacy/backend-django/venv/Scripts/python.exe",
-                    "python"
-            )) {
-                File f = new File(pyPath);
-                if (f.exists() || "python".equals(pyPath)) {
-                    pyExe = f;
-                    break;
-                }
+            Path root = Files.isDirectory(Path.of("ai-service")) ? Path.of(".") : Path.of("..");
+            Path script = root.resolve("ai-service/geometry/chess_generator.py").toAbsolutePath();
+            String python = System.getenv("PRINTGUARD_PYTHON");
+            if (python == null || python.isBlank()) {
+                python = List.of("venv/Scripts/python.exe", ".venv/Scripts/python.exe",
+                                "venv/bin/python", ".venv/bin/python").stream()
+                        .map(root::resolve).filter(Files::isRegularFile)
+                        .map(path -> path.toAbsolutePath().toString()).findFirst().orElse("python");
             }
-
-            File script = null;
-            for (String scriptPath : List.of(
-                    "c:/Projects01/AI_3D_Printer/ai-service/geometry/chess_generator.py",
-                    "ai-service/geometry/chess_generator.py",
-                    "c:/Projects01/AI_3D_Printer/legacy/backend-django/geometry/chess_generator.py"
-            )) {
-                File f = new File(scriptPath);
-                if (f.exists()) {
-                    script = f;
-                    break;
-                }
-            }
-
-            if (pyExe != null && script != null && script.exists()) {
+            if (Files.isRegularFile(script)) {
                 String fmt = (format != null && !format.isBlank()) ? format : "obj";
                 Process process = new ProcessBuilder(
-                        pyExe.getAbsolutePath(),
-                        script.getAbsolutePath(),
+                        python,
+                        script.toString(),
                         "--prompt", prompt,
                         "--output", dest.toAbsolutePath().toString(),
                         "--format", fmt
-                ).redirectErrorStream(true).start();
+                ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
 
                 boolean done = process.waitFor(30, TimeUnit.SECONDS);
+                if (!done) process.destroyForcibly();
                 if (done && process.exitValue() == 0 && Files.exists(dest) && Files.size(dest) > 100) {
                     Map<String, Object> res = new HashMap<>();
                     res.put("success", true);

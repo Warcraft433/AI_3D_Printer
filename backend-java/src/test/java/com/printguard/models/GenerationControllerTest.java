@@ -69,7 +69,7 @@ class GenerationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.shape_available", is(false)))
                 .andExpect(jsonPath("$.fallback_mode", is(true)))
-                .andExpect(jsonPath("$.limitation_note", containsString("YOLO defect detection only")));
+                .andExpect(jsonPath("$.limitation_note", containsString("Shap-E pipelines load on demand")));
     }
 
     @Test
@@ -99,7 +99,7 @@ class GenerationControllerTest {
         String json = """
             {
                 "prompt": "Staunton Chess King with cross finial and pedestal base",
-                "steps": 32
+                "engine": "procedural", "steps": 32
             }
             """;
 
@@ -118,7 +118,7 @@ class GenerationControllerTest {
         String filePath = JsonPath.read(result.getResponse().getContentAsString(), "$.file_path");
         assertNotNull(filePath);
 
-        Path fullPath = Paths.get("c:/Projects01/AI_3D_Printer/media", filePath);
+        Path fullPath = Paths.get("target/test-media", filePath);
         assertTrue(Files.exists(fullPath), "King OBJ file must exist on disk");
         long size = Files.size(fullPath);
         assertTrue(size > 20000, "King OBJ should be a rich mesh (> 20KB), got: " + size);
@@ -135,7 +135,7 @@ class GenerationControllerTest {
         String json = """
             {
                 "prompt": "Staunton Chess Knight with horse head and arched neck",
-                "steps": 32
+                "engine": "procedural", "steps": 32
             }
             """;
 
@@ -154,7 +154,7 @@ class GenerationControllerTest {
         String filePath = JsonPath.read(result.getResponse().getContentAsString(), "$.file_path");
         assertNotNull(filePath);
 
-        Path fullPath = Paths.get("c:/Projects01/AI_3D_Printer/media", filePath);
+        Path fullPath = Paths.get("target/test-media", filePath);
         assertTrue(Files.exists(fullPath), "Knight OBJ file must exist on disk");
         long size = Files.size(fullPath);
         assertTrue(size > 15000, "Knight OBJ should be a rich mesh (> 15KB), got: " + size);
@@ -166,7 +166,7 @@ class GenerationControllerTest {
         String kingJson = """
             {
                 "prompt": "Chess King with royal crown",
-                "steps": 32
+                "engine": "procedural", "steps": 32
             }
             """;
         MvcResult kingResult = mockMvc.perform(post("/api/generate/text/")
@@ -178,7 +178,7 @@ class GenerationControllerTest {
         String knightJson = """
             {
                 "prompt": "Chess Knight with horse head profile",
-                "steps": 32
+                "engine": "procedural", "steps": 32
             }
             """;
         MvcResult knightResult = mockMvc.perform(post("/api/generate/text/")
@@ -190,8 +190,8 @@ class GenerationControllerTest {
         String kingFilePath = JsonPath.read(kingResult.getResponse().getContentAsString(), "$.file_path");
         String knightFilePath = JsonPath.read(knightResult.getResponse().getContentAsString(), "$.file_path");
 
-        Path kingPath = Paths.get("c:/Projects01/AI_3D_Printer/media", kingFilePath);
-        Path knightPath = Paths.get("c:/Projects01/AI_3D_Printer/media", knightFilePath);
+        Path kingPath = Paths.get("target/test-media", kingFilePath);
+        Path knightPath = Paths.get("target/test-media", knightFilePath);
 
         assertTrue(Files.exists(kingPath));
         assertTrue(Files.exists(knightPath));
