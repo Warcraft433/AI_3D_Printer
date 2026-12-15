@@ -112,6 +112,7 @@ jobs:
       PRINTGUARD_JWT_SECRET: ci-validation-only-no-running-service-0123456789
       SPRING_DATASOURCE_PASSWORD: ci-validation-only
       AI_SERVICE_API_KEY: ci-validation-only
+      PRINTGUARD_DOMAIN: localhost
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -121,7 +122,13 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Validate Docker Compose Configuration
-        run: docker compose config --quiet
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.demo.yml config --format json | jq -e '
+            .services as $services
+            | ([$services.frontend.ports[].target] | sort) == [80, 443]
+              and ([$services | to_entries[] | select(.key != "frontend") | .value.ports[]?] | length) == 0
+          '
 
       - name: Build Docker Compose Images
         run: docker compose build --parallel
@@ -140,6 +147,27 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/printguard-tests"
           "$RUNNER_TEMP/printguard-tests/bin/pip" install requests 'websockets>=14'
           "$RUNNER_TEMP/printguard-tests/bin/python" tests/e2e_test.py
+      - name: Verify the demo through HTTPS
+        run: |
+          docker compose down
+          demo=(docker compose -f docker-compose.yml -f docker-compose.demo.yml)
+          "${demo[@]}" up -d --build
+          "${demo[@]}" exec -T frontend caddy validate --config /etc/caddy/Caddyfile
+          for attempt in {1..30}; do
+            if "${demo[@]}" cp frontend:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/printguard-ca.crt"; then
+              break
+            fi
+            sleep 2
+          done
+          export SSL_CERT_FILE="$RUNNER_TEMP/printguard-ca.crt"
+          export REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"
+          test "$(curl -sS -o /dev/null -w '%{redirect_url}' http://localhost/login)" = https://localhost/login
+          curl --cacert "$SSL_CERT_FILE" --retry 40 --retry-delay 3 --retry-all-errors --fail -sS https://localhost/api/health
+          curl --cacert "$SSL_CERT_FILE" -fsS https://localhost/ai-monitoring | grep -qi 'id="root"'
+          for route in /media /media/ /actuator/health; do
+            test "$(curl --cacert "$SSL_CERT_FILE" -sS -o /dev/null -w '%{http_code}' "https://localhost$route")" = 404
+          done
+          PRINTGUARD_TEST_URL=https://localhost "$RUNNER_TEMP/printguard-tests/bin/python" tests/e2e_test.py
       - name: Show startup errors
         if: failure()
-        run: docker compose logs --tail 60 backend ai-service
+        run: docker compose logs --tail 60 frontend backend ai-service

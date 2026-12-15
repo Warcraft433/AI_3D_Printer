@@ -26,7 +26,7 @@ export default function Login() {
             } else if (err.response?.status === 400) {
                 setError('Invalid input. Please check your credentials.')
             } else {
-                setError('Unable to connect to backend service (http://localhost:8080). Ensure backend is running.')
+                setError('Unable to connect to PrintGuard. Please try again.')
             }
         } finally {
             setLoading(false)
