@@ -154,7 +154,7 @@ class AiServiceSecurityTest {
         assertEquals("alerted", controller.handleDefect(job));
         Mockito.verifyNoInteractions(printer);
         job.setAutoPauseEnabled(true);
-        Mockito.when(printer.sendJobCommand("pause", "pause"))
+        Mockito.when(printer.sendJobCommand(job, "pause", "pause"))
                 .thenReturn(new OctoPrintService.CommandResult(false, false, "", "offline"))
                 .thenReturn(new OctoPrintService.CommandResult(true, false, "", "unconfirmed"))
                 .thenReturn(new OctoPrintService.CommandResult(true, true, "", null));

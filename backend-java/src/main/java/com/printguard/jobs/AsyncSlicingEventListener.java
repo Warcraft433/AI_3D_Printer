@@ -63,6 +63,7 @@ public class AsyncSlicingEventListener {
                 job.setStatus("ready_to_print");
                 job.setProgress(100);
                 job.setEstimatedTime(result.estimatedTime());
+                job.setPrinterProfileVerified(result.printerProfileVerified());
 
                 try {
                     byte[] gcodeBytes = Files.readAllBytes(event.destGcode());

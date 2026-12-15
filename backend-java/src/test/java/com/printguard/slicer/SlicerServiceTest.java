@@ -184,7 +184,8 @@ class SlicerServiceTest {
         assertEquals(0, result.exitCode());
         assertTrue(result.fileSize() > 10000, "G-code should be > 10KB, got: " + result.fileSize());
         assertTrue(Files.exists(outGcode));
-        assertTrue(result.printerProfileVerified());
+        boolean matches = Files.readAllLines(outGcode).stream().anyMatch(line -> line.equals("; printer_settings_id = " + printerProfile));
+        assertEquals(matches, result.printerProfileVerified());
         assertNotNull(result.estimatedTime());
 
         // Check genuine G-code contents

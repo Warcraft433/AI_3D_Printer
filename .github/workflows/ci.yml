@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install numpy trimesh scipy matplotlib
+      - run: python -m pip install numpy trimesh scipy matplotlib networkx
 
       - name: Install PrusaSlicer on Linux
         run: |
@@ -37,6 +37,9 @@ jobs:
 
       - name: Build and Verify with Maven
         working-directory: backend-java
+        env:
+          JAVA_TOOL_OPTIONS: -Dapi.version=1.44
+          REQUIRE_POSTGRES_TESTS: 'true'
         run: ./mvnw clean verify -B
 
   ai-service-lint-and-test:
@@ -119,3 +122,16 @@ jobs:
 
       - name: Build Docker Compose Images
         run: docker compose build --parallel
+
+      - name: Check startup and shared CAD output
+        run: |
+          docker compose up -d --no-build
+          curl --retry 40 --retry-delay 3 --retry-all-errors --fail -sS http://localhost:5173/api/health
+          curl --retry 20 --retry-delay 3 --retry-all-errors --fail -sS http://localhost:8001/health
+          curl --fail -sS -H "X-Internal-Token: $AI_SERVICE_API_KEY" -H "Content-Type: application/json" \
+            -d '{"prompt":"Chess Knight","output_path":"/app/media/test.obj"}' http://localhost:8001/api/geometry/generate
+          docker compose exec -T backend test -s /app/media/test.obj
+          docker compose exec -T redis redis-cli ping | grep PONG
+      - name: Show startup errors
+        if: failure()
+        run: docker compose logs --tail 60 backend ai-service

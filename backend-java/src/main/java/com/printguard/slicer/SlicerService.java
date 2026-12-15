@@ -30,6 +30,9 @@ public class SlicerService {
     private final String printerProfile;
     private final int timeoutSeconds;
 
+    @Value("${SLICER_CONFIG:}")
+    private String slicerConfig = "";
+
     @Autowired
     public SlicerService(
             @Value("${printguard.slicer-path:${SLICER_PATH:${PRUSA_SLICER_PATH:}}}") String configuredPath,
@@ -238,6 +241,10 @@ public class SlicerService {
 
             List<String> command = new ArrayList<>();
             command.add(slicerPath);
+            if (!slicerConfig.isBlank()) {
+                command.add("--load");
+                command.add(slicerConfig);
+            }
             command.add("--export-gcode");
             command.add("--output");
             command.add(outputGcodePath.toAbsolutePath().toString());
@@ -323,18 +330,22 @@ public class SlicerService {
             // Verify real G-code commands
             boolean hasExtrusion = false;
             boolean hasHeader = false;
+            boolean profileMatches = false;
+            Pattern extrusion = Pattern.compile("^G[01]\\s+[^;]*\\sE[0-9.]+");
             Integer estimatedSeconds = null;
 
             try (BufferedReader gReader = Files.newBufferedReader(outputGcodePath)) {
                 String line;
-                int linesRead = 0;
+
                 Pattern timePattern = Pattern.compile("estimated printing time.*?=\\s*(\\d+h)?\\s*(\\d+m)?\\s*(\\d+s)?", Pattern.CASE_INSENSITIVE);
-                while ((line = gReader.readLine()) != null && linesRead < 500) {
-                    linesRead++;
+                while ((line = gReader.readLine()) != null) {
+                    if (line.startsWith("; printer_settings_id = ") && targetProfile != null && !targetProfile.isBlank()) {
+                        profileMatches = targetProfile.equals(line.substring(line.indexOf('=') + 1).trim());
+                    }
                     if (line.contains("PrusaSlicer") || line.contains("G-code")) {
                         hasHeader = true;
                     }
-                    if (line.startsWith("G1 ") || line.startsWith("G0 ") || line.contains("E")) {
+                    if (!hasExtrusion && extrusion.matcher(line).find()) {
                         hasExtrusion = true;
                     }
                     Matcher m = timePattern.matcher(line);
@@ -348,7 +359,7 @@ public class SlicerService {
                 }
             }
 
-            if (!hasExtrusion && !hasHeader) {
+            if (!hasExtrusion || !hasHeader) {
                 return new SlicingResult(
                         false,
                         exitCode,
@@ -374,7 +385,7 @@ public class SlicerService {
                     outputGcodePath.toString(),
                     warnings.toString().trim(),
                     "",
-                    true,
+                    profileMatches,
                     estimatedSeconds
             );
 

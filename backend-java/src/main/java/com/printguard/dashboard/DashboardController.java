@@ -345,7 +345,7 @@ public class DashboardController {
 
     String handleDefect(PrintJobEntity job) {
         if (!Boolean.TRUE.equals(job.getAutoPauseEnabled())) return "alerted";
-        var result = octoPrintService.sendJobCommand("pause", "pause");
+        var result = octoPrintService.sendJobCommand(job, "pause", "pause");
         if (!result.success()) return "pause_failed";
         if (!result.hardwareConfirmed()) return "pause_unconfirmed";
         job.setStatus("paused");

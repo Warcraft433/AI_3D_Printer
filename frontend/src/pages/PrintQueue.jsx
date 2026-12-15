@@ -153,7 +153,10 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
 
             {/* Actions */}
             <div className="flex items-center gap-2 pt-2">
-                {job.status === 'ready_to_print' && (
+                {job.status === 'ready_to_print' && !job.printer_profile_verified && (
+                    <span className="text-xs text-amber-400">Printer profile unverified. Check settings and re-slice before printing.</span>
+                )}
+                {job.status === 'ready_to_print' && job.printer_profile_verified && (
                     <button onClick={startPrint} className="btn-primary text-xs flex-1 justify-center py-2">
                         <Printer size={14} /> Start Print
                     </button>

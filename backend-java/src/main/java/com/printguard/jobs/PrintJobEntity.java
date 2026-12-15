@@ -17,6 +17,12 @@ public class PrintJobEntity {
     @Column(name = "gcode_path", length = 500, nullable = false)
     private String gcodePath = "";
 
+    @Column(name = "printer_profile_verified", nullable = false)
+    private boolean printerProfileVerified;
+
+    public boolean isPrinterProfileVerified() { return printerProfileVerified; }
+    public void setPrinterProfileVerified(boolean verified) { printerProfileVerified = verified; }
+
     @Column(name = "estimated_time")
     private Integer estimatedTime;
 

@@ -15,6 +15,7 @@ spring:
     enabled: false
 
 printguard:
+  media-dir: target/test-media
   ai-service-url: http://127.0.0.1:8001
   slicer-path: ${SLICER_PATH:}
   slicer-profile: "Original Prusa i3 MK3S & MK3S+"

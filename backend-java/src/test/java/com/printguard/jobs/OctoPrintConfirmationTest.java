@@ -12,10 +12,17 @@ class OctoPrintConfirmationTest {
     void acceptedCommandNeedsStateConfirmation() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var paused = new AtomicBoolean();
+        var upload = new java.util.concurrent.atomic.AtomicReference<>("");
         server.createContext("/api/", exchange -> {
             String body = switch (exchange.getRequestURI().getPath()) {
+                case "/api/files/local" -> {
+                    upload.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                    yield "{}";
+                }
+                case "/api/job" -> "{\"job\":{\"file\":{\"origin\":\"local\",\"path\":\"part.gcode\"}},\"state\":\""
+                        + (paused.get() ? "Paused" : "Printing") + "\"}";
                 case "/api/version" -> "{\"server\":\"1.0\"}";
-                case "/api/printer" -> "{\"state\":{\"flags\":{\"paused\":" + paused.get() + "}}}";
+                case "/api/printer" -> "{\"state\":{\"flags\":{\"ready\":true,\"paused\":" + paused.get() + "}}}";
                 default -> "{}";
             };
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -28,11 +35,20 @@ class OctoPrintConfirmationTest {
         server.start();
         try {
             var service = new OctoPrintService("http://127.0.0.1:" + server.getAddress().getPort(), "");
-            var pending = service.sendJobCommand("pause", "pause");
+            byte[] content = "; test job".getBytes(StandardCharsets.UTF_8);
+            assertTrue(service.startFile("part.gcode", content).hardwareConfirmed());
+            assertTrue(upload.get().contains("part.gcode"));
+            assertTrue(upload.get().contains("; test job"));
+            assertFalse(service.startFile("other.gcode", content).hardwareConfirmed());
+            var job = new PrintJobEntity();
+            job.setGcodePath("gcode/other.gcode");
+            assertFalse(service.sendJobCommand(job, "pause", "pause").success());
+            job.setGcodePath("gcode/part.gcode");
+            var pending = service.sendJobCommand(job, "pause", "pause");
             assertTrue(pending.success());
             assertFalse(pending.hardwareConfirmed());
             paused.set(true);
-            assertTrue(service.sendJobCommand("pause", "pause").hardwareConfirmed());
+            assertTrue(service.sendJobCommand(job, "pause", "pause").hardwareConfirmed());
         } finally {
             server.stop(0);
         }

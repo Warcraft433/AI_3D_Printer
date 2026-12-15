@@ -46,6 +46,9 @@ public abstract class BaseIntegrationTest {
 
     @DynamicPropertySource
     static void configureDynamicProperties(DynamicPropertyRegistry registry) {
+        if (!isDockerRunning && Boolean.parseBoolean(System.getenv("REQUIRE_POSTGRES_TESTS"))) {
+            throw new IllegalStateException("PostgreSQL integration tests required but Testcontainers is unavailable");
+        }
         if (isDockerRunning && postgresContainer != null && postgresContainer.isRunning()) {
             registry.add("spring.datasource.url", postgresContainer::getJdbcUrl);
             registry.add("spring.datasource.username", postgresContainer::getUsername);

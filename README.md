@@ -67,9 +67,9 @@ py -3.11 -m venv venv
 npm --prefix frontend ci
 ```
 
-Install PrusaSlicer separately. Set `SLICER_PATH` to the console executable if it is outside PATH. Use the same absolute `MEDIA_DIR` for the backend and AI service. Set `OCTOPRINT_URL` and `OCTOPRINT_API_KEY` for OctoPrint. A failed or unconfirmed pause requires checking the printer directly. USB-only connections do not receive server-side OctoPrint pauses.
+Install PrusaSlicer separately. Set `SLICER_PATH` to the console executable if it is outside PATH. For automatic start, set `SLICER_CONFIG` to a trusted exported PrusaSlicer INI and `SLICER_PROFILE` to its exact printer settings ID. PrintGuard compares that ID against the generated file. Review the settings for the actual printer before starting. Older jobs must be sliced again. Use the same absolute `MEDIA_DIR` for the backend and AI service. Set `OCTOPRINT_URL` and `OCTOPRINT_API_KEY` for OctoPrint. A failed or unconfirmed pause requires checking the printer directly. USB-only connections do not receive server-side OctoPrint pauses.
 
-For Docker Compose, set unique `SPRING_DATASOURCE_PASSWORD`, `PRINTGUARD_JWT_SECRET` (at least 64 random characters), and `AI_SERVICE_API_KEY` values outside source control. Run `docker compose up --build`. A fresh Compose database gets the role names needed by Flyway V2. Existing volumes need those roles provisioned separately. Never run the bootstrap SQL on a managed Supabase instance.
+For Docker Compose, set unique `SPRING_DATASOURCE_PASSWORD`, `PRINTGUARD_JWT_SECRET` (at least 64 random characters), and `AI_SERVICE_API_KEY` values outside source control. Run `docker compose up --build`. In Compose, place the exported INI under `./data` and use its container path, for example `SLICER_CONFIG=/app/data/printer.ini`. A fresh Compose database gets the role names needed by Flyway V2. Existing volumes need those roles provisioned separately. Never run the bootstrap SQL on a managed Supabase instance.
 
 ### 2. Start Everything with One Click
 Double-click:
