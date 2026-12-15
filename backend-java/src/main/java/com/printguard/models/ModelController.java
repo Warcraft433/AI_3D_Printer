@@ -141,6 +141,10 @@ public class ModelController {
                 if (stored.isCloudStored()) {
                     desc += " [Storage: Supabase " + stored.bucket() + "]";
                 }
+                if ("shap-e".equalsIgnoreCase(engine) && Boolean.TRUE.equals(aiResult.get("is_fallback"))
+                        && !desc.contains("[PROCEDURAL CAD FALLBACK]")) {
+                    desc = "[PROCEDURAL CAD FALLBACK] " + desc;
+                }
                 model.setErrorDetail(desc);
 
                 GeneratedModelEntity saved = repository.save(model);
@@ -255,6 +259,10 @@ public class ModelController {
                 }
                 if (stored.isCloudStored()) {
                     desc += " [Storage: Supabase " + stored.bucket() + "]";
+                }
+                if ("shap-e".equalsIgnoreCase(engine) && Boolean.TRUE.equals(aiResult.get("is_fallback"))
+                        && !desc.contains("[PROCEDURAL CAD FALLBACK]")) {
+                    desc = "[PROCEDURAL CAD FALLBACK] " + desc;
                 }
                 model.setErrorDetail(desc);
 

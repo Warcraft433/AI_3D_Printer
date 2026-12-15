@@ -121,7 +121,7 @@ export default function Dashboard() {
                                 <p className="text-xs text-muted font-bold uppercase tracking-widest">System Response</p>
                                 <p className="text-sm text-white font-semibold flex items-center gap-2">
                                     <span className="w-2 h-2 rounded-full bg-danger shadow-[0_0_8px_#ef4444]" />
-                                    {alert.action || "Printing Paused Automatically"}
+                                    {alert.action || "Check printer status"}
                                 </p>
                             </div>
 

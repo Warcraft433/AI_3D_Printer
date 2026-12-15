@@ -531,6 +531,13 @@ export default function GenerateModel() {
                     )}
 
                     {/* ERROR BANNER */}
+                    {activeDisplayTask?.is_fallback && (
+                        <p role="alert" className="rounded border border-amber-500 p-3 text-sm text-amber-300">
+                            {activeDisplayTask.is_procedural
+                                ? (isImageMode ? 'Procedural fallback based on the model name. The image was not reconstructed.' : 'Neural generation unavailable. Showing a procedural CAD model.')
+                                : 'Demo placeholder. Do not use for printing.'}
+                        </p>
+                    )}
                     {currentError && (
                         <div className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
                             <AlertCircle size={15} className="mt-0.5 shrink-0" />

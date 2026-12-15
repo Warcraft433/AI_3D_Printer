@@ -8,7 +8,7 @@
 [![Slicing](https://img.shields.io/badge/Slicing-PrusaSlicer_CLI-ea580c.svg)](https://www.prusa3d.com/prusaslicer/)
 [![Swagger API Docs](https://img.shields.io/badge/Swagger-OpenAPI_3.0-85ea2d.svg)](http://localhost:8080/swagger-ui.html)
 
-**PrintGuard AI** is an enterprise-ready intelligent additive manufacturing ecosystem combining **procedural & AI 3D model generation**, automated **G-code slicing**, direct hardware control, and real-time **computer vision defect detection** (spaghetti failure detection) to safeguard 3D print jobs.
+**PrintGuard AI** is an 3D printing application combining **procedural & AI 3D model generation**, automated **G-code slicing**, direct hardware control, and real-time **computer vision defect detection** (spaghetti failure detection) to safeguard 3D print jobs.
 
 ---
 
@@ -57,7 +57,19 @@ The project includes a 1-click launcher that frees ports, boots all 3 services, 
 ### 1. Prerequisites
 - **Node.js**: v20+ and npm
 - **Java JDK**: 21+ and Apache Maven 3.9+
-- **Python**: 3.11+ (virtual environment provided in `venv/`)
+- **Python**: 3.11+ with a compatible PyTorch build
+
+From the repository root on Windows, prepare the local dependencies once.
+
+```powershell
+py -3.11 -m venv venv
+.\venv\Scripts\python.exe -m pip install -r ai-service/requirements.txt httpx pytest
+npm --prefix frontend ci
+```
+
+Install PrusaSlicer separately. Set `SLICER_PATH` to the console executable if it is outside PATH. Use the same absolute `MEDIA_DIR` for the backend and AI service. Set `OCTOPRINT_URL` and `OCTOPRINT_API_KEY` for OctoPrint. A failed or unconfirmed pause requires checking the printer directly. USB-only connections do not receive server-side OctoPrint pauses.
+
+For Docker Compose, set unique `SPRING_DATASOURCE_PASSWORD`, `PRINTGUARD_JWT_SECRET` (at least 64 random characters), and `AI_SERVICE_API_KEY` values outside source control. Run `docker compose up --build`. A fresh Compose database gets the role names needed by Flyway V2. Existing volumes need those roles provisioned separately. Never run the bootstrap SQL on a managed Supabase instance.
 
 ### 2. Start Everything with One Click
 Double-click:
@@ -72,10 +84,9 @@ Once synchronized, your browser will open to:
 * **Spring Boot API Health:** [http://localhost:8080/api/health](http://localhost:8080/api/health)
 * **AI Microservice Health:** [http://127.0.0.1:8001/api/inference/health](http://127.0.0.1:8001/api/inference/health)
 
-### 3. Default Login Credentials
-* **Username:** `admin`
-* **Password:** `admin123`
-*(Or use the **Register** tab to create a new local account)*
+### 3. First login
+
+Register a new account. For an initial administrator, set `PRINTGUARD_BOOTSTRAP_PASSWORD` to a unique value of at least 16 characters before starting with an empty user table. Remove it after first use. Startup preserves existing accounts. Change any old demo passwords before deployment.
 
 ### 4. Stopping Services
 Press **`[Q]`** in the showcase terminal window, or double-click:
@@ -114,7 +125,7 @@ AI_3D_Printer/
 ├── ai-service/                        # Python FastAPI YOLOv8 Microservice
 │   ├── app.py                         # Defect inference & procedural model API
 │   ├── requirements.txt               # FastAPI, Uvicorn, Ultralytics, OpenCV
-│   ├── test_ai_service.py             # 12 passing automated test suite
+│   ├── test_ai_service.py             # AI service unit tests
 │   ├── Dockerfile
 │   └── geometry/                      # Procedural 3D CAD generator (Trimesh / NumPy)
 │
@@ -158,18 +169,20 @@ All services include automated test suites:
   cd backend-java
   .\mvnw.cmd test
   ```
-  *(85+ passing unit and integration tests covering JWT/Argon2 auth, token family rotation, Resilience4j circuit breakers, async events, Redis caching, OpenAPI specs, and Testcontainers)*
+  *(Unit and integration tests covering JWT/Argon2 auth, token family rotation, Resilience4j circuit breakers, async events, Redis caching, OpenAPI specs, and Testcontainers)*
 
 - **AI Microservice (Python)**:
   ```powershell
   cd ai-service
-  pytest test_ai_service.py -v
+  python -m pytest test_ai_service.py -v
+  python check_detector.py
   ```
-  *(12 passing automated test suite covering health, frame defect detection, and procedural CAD geometry)*
+  The unit tests use stand-ins for neural generation. The detector smoke test requires real weights and a working PyTorch runtime. It checks inference availability. Measure accuracy separately on labeled prints before relying on alerts. An HTTP 200 from health alone is insufficient. Check `inference_ready`.
 
 - **Frontend (React)**:
   ```powershell
   cd frontend
+  npm test
   npm run build
   ```
   *(Production bundle builds with 0 errors)*

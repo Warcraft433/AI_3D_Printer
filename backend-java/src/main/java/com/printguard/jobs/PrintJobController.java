@@ -355,7 +355,7 @@ public class PrintJobController {
         OctoPrintService.CommandResult result = octoPrintService.sendJobCommand("pause", "pause");
         if (!result.hardwareConfirmed()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
-                "error", "Cannot pause print: printer hardware / OctoPrint is unreachable.",
+                "error", "Pause not confirmed: " + result.error(),
                 "hardware_confirmed", false,
                 "limitation_note", result.limitationNote()
             ));

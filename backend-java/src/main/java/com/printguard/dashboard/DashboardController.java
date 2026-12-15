@@ -62,7 +62,8 @@ public class DashboardController {
         this.securityUtils = securityUtils;
         this.eventPublisher = eventPublisher;
         this.octoPrintService = octoPrintService;
-        RestClient.Builder clientBuilder = RestClient.builder().baseUrl(aiServiceUrl);
+        RestClient.Builder clientBuilder = RestClient.builder().baseUrl(aiServiceUrl)
+                .requestFactory(frameRequestFactory());
         if (aiApiKey != null && !aiApiKey.isBlank()) {
             clientBuilder.defaultHeader("X-Internal-Token", aiApiKey.trim());
         }
@@ -335,6 +336,23 @@ public class DashboardController {
         ));
     }
 
+    private static org.springframework.http.client.SimpleClientHttpRequestFactory frameRequestFactory() {
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3000);
+        factory.setReadTimeout(15000);
+        return factory;
+    }
+
+    String handleDefect(PrintJobEntity job) {
+        if (!Boolean.TRUE.equals(job.getAutoPauseEnabled())) return "alerted";
+        var result = octoPrintService.sendJobCommand("pause", "pause");
+        if (!result.success()) return "pause_failed";
+        if (!result.hardwareConfirmed()) return "pause_unconfirmed";
+        job.setStatus("paused");
+        jobRepository.save(job);
+        return "paused";
+    }
+
     @PostMapping({"/detect-frame", "/detect-frame/", "/detect-defect", "/detect-defect/"})
     public ResponseEntity<Map<String, Object>> detectFrame(
             @RequestParam(value = "frame", required = false) MultipartFile frame,
@@ -344,6 +362,9 @@ public class DashboardController {
             return ResponseEntity.badRequest().body(Map.of("error", "No valid frame provided"));
         }
 
+        if (confThreshold == null || !Double.isFinite(confThreshold) || confThreshold < 0 || confThreshold > 1) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid confidence threshold"));
+        }
         try {
             byte[] frameBytes = frame.getBytes();
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
@@ -364,40 +385,48 @@ public class DashboardController {
 
             List<Map<String, Object>> frontendDetections = new ArrayList<>();
             boolean defectDetected = false;
+            double peak = 0;
+            String action = "none";
+            if (aiResponse == null || !(aiResponse.get("detections") instanceof List<?>)) {
+                throw new IllegalStateException("Invalid inference response");
+            }
 
-            if (aiResponse != null && aiResponse.containsKey("detections")) {
-                @SuppressWarnings("unchecked")
-                List<Map<String, Object>> rawDetections = (List<Map<String, Object>>) aiResponse.get("detections");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> rawDetections = (List<Map<String, Object>>) aiResponse.get("detections");
 
-                for (Map<String, Object> det : rawDetections) {
-                    Boolean isSpaghetti = (Boolean) det.get("isPotentialSpaghetti");
-                    Double conf = ((Number) det.get("confidence")).doubleValue();
+            for (Map<String, Object> det : rawDetections) {
+                Boolean isSpaghetti = (Boolean) det.get("isPotentialSpaghetti");
+                Double conf = ((Number) det.get("confidence")).doubleValue();
 
-                    if (Boolean.TRUE.equals(isSpaghetti) && conf >= confThreshold) {
-                        defectDetected = true;
-                    }
-
-                    frontendDetections.add(Map.of(
-                        "label", det.getOrDefault("label", "unknown"),
-                        "confidence", conf,
-                        "box", det.getOrDefault("box", List.of()),
-                        "isPotentialSpaghetti", Boolean.TRUE.equals(isSpaghetti)
-                    ));
+                if (isSpaghetti == null || !Double.isFinite(conf) || conf < 0 || conf > 1) {
+                    throw new IllegalStateException("Malformed detection");
                 }
+                if (Boolean.TRUE.equals(isSpaghetti) && conf >= confThreshold) {
+                    defectDetected = true;
+                    peak = Math.max(peak, conf);
+                }
+
+                frontendDetections.add(Map.of(
+                    "label", det.getOrDefault("label", "unknown"),
+                    "confidence", conf,
+                    "box", det.getOrDefault("box", List.of()),
+                    "isPotentialSpaghetti", Boolean.TRUE.equals(isSpaghetti)
+                ));
             }
 
             if (defectDetected) {
                 UserEntity user = securityUtils.requireCurrentUser();
                 PrintJobEntity activeJob = securityUtils.isAdmin(user)
-                        ? jobRepository.findFirstByStatusInOrderByCreatedAtDesc(List.of("printing", "ready_to_print")).orElse(null)
-                        : jobRepository.findFirstByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), List.of("printing", "ready_to_print")).orElse(null);
+                        ? jobRepository.findFirstByStatusInOrderByCreatedAtDesc(List.of("printing")).orElse(null)
+                        : jobRepository.findFirstByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), List.of("printing")).orElse(null);
 
                 if (activeJob != null) {
                     ErrorLogEntity log = new ErrorLogEntity();
                     log.setPrintJob(activeJob);
                     log.setErrorType("spaghetti");
-                    log.setConfidence(0.92);
-                    log.setActionTaken("alerted");
+                    log.setConfidence(peak);
+                    action = handleDefect(activeJob);
+                    log.setActionTaken(action);
 
                     // Save snapshot image to disk
                     String imgName = "detections/defect_" + System.currentTimeMillis() + ".jpg";
@@ -410,20 +439,13 @@ public class DashboardController {
 
                     errorLogRepository.save(log);
 
-                    if (Boolean.TRUE.equals(activeJob.getAutoPauseEnabled())) {
-                        activeJob.setStatus("paused");
-                        jobRepository.save(activeJob);
-                        // Forward pause command to OctoPrint if active
-                        octoPrintService.sendJobCommand("pause", "pause");
-                    }
-
                     // Real-time broadcast to dashboard and job subscribers
                     String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
                     String imageUrl = "/media/" + (log.getFrameImage() != null ? log.getFrameImage() : "");
                     eventPublisher.publishDashboardAlert(Map.of(
                         "defect", "Spaghetti",
-                        "confidence", 0.92,
-                        "action", "paused",
+                        "confidence", peak,
+                        "action", action,
                         "timestamp", timeStr,
                         "image_url", imageUrl
                     ));
@@ -441,18 +463,15 @@ public class DashboardController {
             return ResponseEntity.ok(Map.of(
                 "success", true,
                 "defect_detected", defectDetected,
+                "action", action,
                 "count", frontendDetections.size(),
                 "detections", frontendDetections,
                 "timestamp", LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
             ));
 
         } catch (Exception e) {
-            return ResponseEntity.ok(Map.of(
-                "success", true,
-                "defect_detected", false,
-                "count", 0,
-                "detections", List.of(),
-                "timestamp", LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                "success", false, "error", "Monitoring unavailable. Check the printer and AI service."
             ));
         }
     }

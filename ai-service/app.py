@@ -1,4 +1,8 @@
 import os
+import logging
+import threading
+from contextlib import asynccontextmanager
+from fastapi.concurrency import run_in_threadpool
 import secrets
 import sys
 from pathlib import Path
@@ -22,9 +26,15 @@ try:
 except ImportError:
     generate_model = None
 
-app = FastAPI(title="PrintGuard AI Inference Service", version="0.1.0")
+@asynccontextmanager
+async def lifespan(app):
+    # Keep CAD available while the inference runtime initializes.
+    threading.Thread(target=warm_up, daemon=True).start()
+    yield
+
+
+app = FastAPI(lifespan=lifespan, title="PrintGuard AI Inference Service", version="0.1.0")
 _model = None
-_model_error = None
 
 def _resolve_model_path() -> Path:
     env_path = os.getenv("YOLO_MODEL_PATH")
@@ -52,19 +62,38 @@ CONFIDENCE = float(os.getenv("YOLO_CONFIDENCE", "0.35"))
 SPAGHETTI_CLASS_NAMES = {"spaghetti"}
 
 
-def get_model():
-    global _model, _model_error
-    if _model is None and _model_error is None:
+_inference_lock = threading.Lock()
+_ready = False
+
+
+def predict(image):
+    global _model, _ready
+    with _inference_lock:
         try:
-            from ultralytics import YOLO
-            if not MODEL_PATH.is_file():
-                raise FileNotFoundError(f"YOLO model not found at {MODEL_PATH}")
-            _model = YOLO(str(MODEL_PATH))
+            if _model is None:
+                if not MODEL_PATH.is_file():
+                    raise FileNotFoundError("Missing YOLO weights")
+                from ultralytics import YOLO
+                _model = YOLO(str(MODEL_PATH))
+            results = _model.predict(source=image, conf=CONFIDENCE, verbose=False)
+            if not results or not any(
+                str(name).strip().lower() in SPAGHETTI_CLASS_NAMES
+                for name in results[0].names.values()
+            ):
+                raise ValueError("Missing print defect class or invalid detector output")
+            _ready = True
+            return results
         except Exception as exc:
-            _model_error = str(exc)
-    if _model is None:
-        raise HTTPException(status_code=503, detail=f"AI model unavailable: {_model_error}")
-    return _model
+            _ready = False
+            logging.exception("Detector unavailable")
+            raise HTTPException(status_code=503, detail="Detector unavailable") from exc
+
+
+def warm_up():
+    try:
+        predict(np.zeros((320, 320, 3), dtype=np.uint8))
+    except HTTPException:
+        pass
 
 
 def is_production_environment() -> bool:
@@ -105,11 +134,15 @@ def health() -> dict[str, Any]:
     token_configured = bool(os.getenv("AI_SERVICE_API_KEY", "").strip())
     has_model = MODEL_PATH.is_file()
 
-    is_healthy = has_model and (not is_prod or token_configured)
+    generation = sys.modules.get("shap_e_service")
+    is_healthy = _ready and has_model and (not is_prod or token_configured)
     return {
         "status": "UP" if is_healthy else ("DEGRADED" if has_model else "DOWN"),
         "service": "printguard-ai",
         "model_configured": has_model,
+        "inference_ready": is_healthy,
+        "text_pipeline_loaded": getattr(generation, "_text_pipeline", None) is not None,
+        "image_pipeline_loaded": getattr(generation, "_image_pipeline", None) is not None,
         "security_configured": token_configured or not is_prod,
     }
 
@@ -125,8 +158,7 @@ async def detect_frame(file: UploadFile = File(...)) -> dict[str, Any]:
     if image is None:
         raise HTTPException(status_code=400, detail="Invalid image frame")
 
-    model = get_model()
-    results = model.predict(source=image, conf=CONFIDENCE, verbose=False)
+    results = await run_in_threadpool(predict, image)
     detections = []
     for result in results:
         names = result.names
@@ -262,7 +294,7 @@ async def generate_image_to_3d_endpoint(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Invalid image content: {exc}")
 
     try:
-        return shap_e_service.generate_image_to_3d(
+        return await run_in_threadpool(shap_e_service.generate_image_to_3d,
             image=pil_image,
             guidance_scale=target_guidance,
             num_inference_steps=target_steps,

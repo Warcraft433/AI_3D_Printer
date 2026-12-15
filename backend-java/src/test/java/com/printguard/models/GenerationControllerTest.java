@@ -69,7 +69,7 @@ class GenerationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.shape_available", is(false)))
                 .andExpect(jsonPath("$.fallback_mode", is(true)))
-                .andExpect(jsonPath("$.limitation_note", containsString("YOLO defect detection only")));
+                .andExpect(jsonPath("$.limitation_note", containsString("Shap-E pipelines load on demand")));
     }
 
     @Test
@@ -99,7 +99,7 @@ class GenerationControllerTest {
         String json = """
             {
                 "prompt": "Staunton Chess King with cross finial and pedestal base",
-                "steps": 32
+                "engine": "procedural", "steps": 32
             }
             """;
 
@@ -135,7 +135,7 @@ class GenerationControllerTest {
         String json = """
             {
                 "prompt": "Staunton Chess Knight with horse head and arched neck",
-                "steps": 32
+                "engine": "procedural", "steps": 32
             }
             """;
 
@@ -166,7 +166,7 @@ class GenerationControllerTest {
         String kingJson = """
             {
                 "prompt": "Chess King with royal crown",
-                "steps": 32
+                "engine": "procedural", "steps": 32
             }
             """;
         MvcResult kingResult = mockMvc.perform(post("/api/generate/text/")
@@ -178,7 +178,7 @@ class GenerationControllerTest {
         String knightJson = """
             {
                 "prompt": "Chess Knight with horse head profile",
-                "steps": 32
+                "engine": "procedural", "steps": 32
             }
             """;
         MvcResult knightResult = mockMvc.perform(post("/api/generate/text/")

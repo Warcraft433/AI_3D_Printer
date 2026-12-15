@@ -1,0 +1,16 @@
+**
+!frontend/
+!frontend/**
+frontend/node_modules
+frontend/dist
+frontend/.env*
+!backend-java/
+!backend-java/pom.xml
+!backend-java/src/
+!backend-java/src/**
+!ai-service/
+!ai-service/**
+ai-service/__pycache__
+ai-service/.env*
+!ai-model/
+!ai-model/best.pt

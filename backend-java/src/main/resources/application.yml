@@ -56,6 +56,8 @@ management:
         enabled: true
 
 printguard:
+  octoprint-url: ${OCTOPRINT_URL:http://127.0.0.1:5000}
+  octoprint-api-key: ${OCTOPRINT_API_KEY:}
   ai-service-url: ${AI_SERVICE_URL:http://127.0.0.1:8001}
   ai-service-api-key: ${AI_SERVICE_API_KEY:}
   slicer-path: ${SLICER_PATH:${PRUSA_SLICER_PATH:}}

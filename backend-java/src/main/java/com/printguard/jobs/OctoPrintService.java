@@ -26,7 +26,10 @@ public class OctoPrintService {
             @Value("${printguard.octoprint-api-key:}") String octoprintApiKey) {
         this.octoprintUrl = octoprintUrl;
         this.octoprintApiKey = octoprintApiKey;
-        this.restClient = RestClient.builder().baseUrl(octoprintUrl).build();
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2000);
+        factory.setReadTimeout(3000);
+        this.restClient = RestClient.builder().requestFactory(factory).baseUrl(octoprintUrl).build();
     }
 
     public String getOctoprintUrl() {
@@ -77,6 +80,15 @@ public class OctoPrintService {
         return Map.of("online", false, "simulated", true);
     }
 
+    public boolean isPaused() {
+        var status = probe();
+        return Boolean.FALSE.equals(status.get("simulated"))
+                && status.get("data") instanceof Map<?, ?> data
+                && data.get("state") instanceof Map<?, ?> state
+                && state.get("flags") instanceof Map<?, ?> flags
+                && Boolean.TRUE.equals(flags.get("paused"));
+    }
+
     public CommandResult sendJobCommand(String command, String action) {
         if (!isConnected()) {
             return new CommandResult(
@@ -101,6 +113,10 @@ public class OctoPrintService {
             }
             ResponseEntity<Void> res = req.retrieve().toBodilessEntity();
             if (res.getStatusCode().is2xxSuccessful()) {
+                if ("pause".equals(command) && "pause".equals(action) && !isPaused()) {
+                    return new CommandResult(true, false, "Check the printer directly.",
+                            "Pause requested but unconfirmed");
+                }
                 return new CommandResult(true, true, "", null);
             } else {
                 return new CommandResult(

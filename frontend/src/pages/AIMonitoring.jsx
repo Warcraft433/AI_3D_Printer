@@ -1,3 +1,4 @@
+import { frameSummary, pauseMessage } from '../services/monitoring.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { Camera, CameraOff, AlertTriangle, ShieldCheck, RefreshCw, Volume2, VolumeX, Eye, PauseCircle, PlayCircle, Settings2 } from 'lucide-react'
 import { usePrinter } from '../context/PrinterContext'
@@ -10,6 +11,7 @@ export default function AIMonitoring() {
     const [devices, setDevices] = useState([])
     const [selectedDeviceId, setSelectedDeviceId] = useState('')
     const [isStreaming, setIsStreaming] = useState(false)
+    const [monitor, setMonitor] = useState("Connecting")
     const [isDetecting, setIsDetecting] = useState(false)
     const [fps, setFps] = useState(0)
 
@@ -136,11 +138,19 @@ export default function AIMonitoring() {
     useEffect(() => {
         if (!isStreaming || !isDetecting) return
 
+        const controller = new AbortController()
+        let busy = false
+        setMonitor("Connecting")
         let lastTime = Date.now()
         let framesCount = 0
 
         const runDetection = async () => {
-            if (!videoRef.current || videoRef.current.readyState < 2) return
+            if (busy) return
+            if (!videoRef.current || videoRef.current.readyState < 2) {
+                setMonitor("Waiting for camera")
+                setDetections([])
+                return
+            }
 
             const video = videoRef.current
             const canvas = document.createElement('canvas')
@@ -149,8 +159,15 @@ export default function AIMonitoring() {
             const ctx = canvas.getContext('2d')
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
 
+            busy = true
             canvas.toBlob(async (blob) => {
-                if (!blob) return
+                if (controller.signal.aborted) return
+                if (!blob) {
+                    busy = false
+                    setMonitor("Monitoring unavailable")
+                    setDetections([])
+                    return
+                }
 
                 const formData = new FormData()
                 formData.append('frame', blob, 'webcam.jpg')
@@ -158,45 +175,50 @@ export default function AIMonitoring() {
 
                 try {
                     const res = await api.post('/dashboard/detect-frame/', formData, {
-                        headers: { 'Content-Type': 'multipart/form-data' }
+                        timeout: 20000, signal: controller.signal
                     })
 
-                    if (res.data && res.data.success) {
-                        const newDetections = res.data.detections || []
-                        setDetections(newDetections)
+                    if (controller.signal.aborted) return
+                    const { newDetections, topDefect } = frameSummary(res.data, canvas.width, canvas.height)
+                    setMonitor("AI active")
+                    setDetections(newDetections)
 
-                        // Update FPS counter
-                        framesCount++
-                        const now = Date.now()
-                        if (now - lastTime >= 2000) {
-                            setFps(Math.round((framesCount / (now - lastTime)) * 1000))
-                            framesCount = 0
-                            lastTime = now
-                        }
+                    // Update FPS counter
+                    framesCount++
+                    const now = Date.now()
+                    if (now - lastTime >= 2000) {
+                        setFps(Math.round((framesCount / (now - lastTime)) * 1000))
+                        framesCount = 0
+                        lastTime = now
+                    }
 
-                        if (res.data.defect_detected) {
-                            const topDefect = newDetections[0]
-                            setDefectAlert({
-                                label: topDefect.label,
+                    if (res.data.defect_detected) {
+                        setDefectAlert({
+                            action: pauseMessage(res.data.action),
+                            label: topDefect.label,
+                            confidence: topDefect.confidence,
+                            time: res.data.timestamp || new Date().toLocaleTimeString()
+                        })
+
+                        playDefectAlarm()
+
+                        setDefectLogs(prev => [
+                            {
+                                id: Date.now(),
+                                error_type: topDefect.label,
                                 confidence: topDefect.confidence,
                                 time: res.data.timestamp || new Date().toLocaleTimeString()
-                            })
-
-                            playDefectAlarm()
-
-                            setDefectLogs(prev => [
-                                {
-                                    id: Date.now(),
-                                    error_type: topDefect.label,
-                                    confidence: topDefect.confidence,
-                                    time: res.data.timestamp || new Date().toLocaleTimeString()
-                                },
-                                ...prev.slice(0, 20)
-                            ])
-                        }
+                            },
+                            ...prev.slice(0, 20)
+                        ])
                     }
                 } catch (err) {
-                    console.warn('Frame detection request error:', err.message)
+                    if (controller.signal.aborted) return
+                    setMonitor("Monitoring unavailable")
+                    setDetections([])
+                    setFps(0)
+                } finally {
+                    busy = false
                 }
             }, 'image/jpeg', 0.8)
         }
@@ -204,6 +226,7 @@ export default function AIMonitoring() {
         detectionTimerRef.current = setInterval(runDetection, 1200) // Every 1.2s
 
         return () => {
+            controller.abort()
             if (detectionTimerRef.current) {
                 clearInterval(detectionTimerRef.current)
                 detectionTimerRef.current = null
@@ -293,7 +316,7 @@ export default function AIMonitoring() {
                         <div>
                             <h3 className="font-bold text-rose-300 text-base">⚠️ DEFECT DETECTED: {defectAlert.label}</h3>
                             <p className="text-xs text-rose-200/80">
-                                Confidence: <strong>{(defectAlert.confidence * 100).toFixed(0)}%</strong> · Detected at {defectAlert.time}
+                                Confidence: <strong>{(defectAlert.confidence * 100).toFixed(0)}%</strong> · Detected at {defectAlert.time} · {defectAlert.action}
                             </p>
                         </div>
                     </div>
@@ -333,24 +356,26 @@ export default function AIMonitoring() {
 
                         {/* Off-screen Overlay Bounding Boxes */}
                         {isStreaming && detections.length > 0 && (
-                            <div className="absolute inset-0 pointer-events-none">
-                                {detections.map((det, idx) => (
-                                    <div
-                                        key={idx}
-                                        style={{
-                                            position: 'absolute',
-                                            left: `${det.box.norm_x1 * 100}%`,
-                                            top: `${det.box.norm_y1 * 100}%`,
-                                            width: `${(det.box.norm_x2 - det.box.norm_x1) * 100}%`,
-                                            height: `${(det.box.norm_y2 - det.box.norm_y1) * 100}%`,
-                                        }}
-                                        className="border-2 border-rose-500 bg-rose-500/10 rounded transition-all"
-                                    >
-                                        <span className="absolute -top-6 left-0 bg-rose-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
-                                            {det.label} ({(det.confidence * 100).toFixed(0)}%)
-                                        </span>
-                                    </div>
-                                ))}
+                            <div className="absolute inset-0 pointer-events-none grid place-items-center">
+                                <div className="relative max-h-full max-w-full" style={{ width: 'min(100%, ' + (videoRef.current.videoWidth / videoRef.current.videoHeight * 56.25) + '%)', aspectRatio: videoRef.current.videoWidth / videoRef.current.videoHeight }}>
+                                    {detections.map((det, idx) => (
+                                        <div
+                                            key={idx}
+                                            style={{
+                                                position: 'absolute',
+                                                left: `${det.box.norm_x1 * 100}%`,
+                                                top: `${det.box.norm_y1 * 100}%`,
+                                                width: `${(det.box.norm_x2 - det.box.norm_x1) * 100}%`,
+                                                height: `${(det.box.norm_y2 - det.box.norm_y1) * 100}%`,
+                                            }}
+                                            className="border-2 border-rose-500 bg-rose-500/10 rounded transition-all"
+                                        >
+                                            <span className="absolute -top-6 left-0 bg-rose-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
+                                                {det.label} ({(det.confidence * 100).toFixed(0)}%)
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         )}
 
@@ -372,8 +397,8 @@ export default function AIMonitoring() {
                         {/* Stream Stats Overlay */}
                         {isStreaming && (
                             <div className="absolute top-3 left-3 bg-slate-900/80 backdrop-blur border border-white/10 text-[11px] text-white px-2.5 py-1 rounded-md flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                                <span>AI Active</span>
+                                <span className={monitor === "AI active" ? "text-emerald-400" : "text-amber-400"}>●</span>
+                                <span role="status">{monitor}</span>
                                 <span className="text-slate-400">|</span>
                                 <span className="text-slate-300">{detections.length} Boxes</span>
                             </div>
@@ -423,7 +448,7 @@ export default function AIMonitoring() {
                             {defectLogs.length === 0 ? (
                                 <div className="text-center py-12 text-muted text-xs">
                                     <Eye className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                                    No defects detected yet. Your prints are looking clean!
+                                    No defect alerts recorded in this session.
                                 </div>
                             ) : (
                                 defectLogs.map((log) => (

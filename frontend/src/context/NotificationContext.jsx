@@ -90,53 +90,6 @@ export function NotificationProvider({ children }) {
         } catch {}
     }, [])
 
-    // Seed realistic default notifications if the database has zero records yet
-    const generateFallbackNotifications = useCallback(() => {
-        const now = Date.now()
-        return [
-            {
-                id: 'sys-1',
-                type: 'defect',
-                title: 'AI Spaghetti Defect Alert',
-                message: 'Spaghetti anomaly detected on Job #36 (94% confidence). Automatic pause triggered.',
-                timestamp: new Date(now - 1000 * 60 * 8).toISOString(),
-                read: false,
-                link: '/ai-monitoring',
-                severity: 'danger',
-            },
-            {
-                id: 'sys-2',
-                type: 'print',
-                title: 'Slicing Completed',
-                message: 'Job #36 Queen Coronet sliced into 87 layers (PrusaSlicer MK3S+).',
-                timestamp: new Date(now - 1000 * 60 * 35).toISOString(),
-                read: false,
-                link: '/print-queue',
-                severity: 'success',
-            },
-            {
-                id: 'sys-3',
-                type: 'model',
-                title: '3D Model Ready',
-                message: 'Chess Queen Coronet synthesized from procedural CAD generator.',
-                timestamp: new Date(now - 1000 * 60 * 75).toISOString(),
-                read: true,
-                link: '/history',
-                severity: 'info',
-            },
-            {
-                id: 'sys-4',
-                type: 'system',
-                title: 'PrintGuard Telemetry Connected',
-                message: 'YOLOv8 defect monitor calibrated and ready for active webcam stream.',
-                timestamp: new Date(now - 1000 * 60 * 180).toISOString(),
-                read: true,
-                link: '/printer-control',
-                severity: 'info',
-            },
-        ]
-    }, [])
-
     // Fetch notifications from live backend
     const fetchNotifications = useCallback(async () => {
         if (!user) return
@@ -157,7 +110,7 @@ export function NotificationProvider({ children }) {
                         id,
                         type: 'defect',
                         title: `Defect Detected: ${log.error_type || 'Spaghetti'}`,
-                        message: `Job #${log.print_job_id || 'Active'} defect alert (${Math.round((log.confidence || 0.85) * 100)}% confidence). Action: ${log.action_taken || 'alerted'}`,
+                        message: `Job #${log.print_job_id || 'Active'} defect alert (${Math.round((log.confidence ?? 0) * 100)}% confidence). Action: ${log.action_taken || 'alerted'}`,
                         timestamp: log.timestamp || new Date().toISOString(),
                         read: readSet.has(id),
                         link: '/ai-monitoring',
@@ -215,19 +168,9 @@ export function NotificationProvider({ children }) {
             console.error('Failed to fetch notifications:', err)
         }
 
-        // If no items were loaded from backend (empty database), provide informative baseline items
-        if (loaded.length === 0) {
-            const fallback = generateFallbackNotifications().filter(n => !dismissedSet.has(n.id))
-            setNotifications(fallback.map(n => ({
-                ...n,
-                read: readSet.has(n.id) ? true : n.read
-            })))
-        } else {
-            // Sort newest first
-            loaded.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-            setNotifications(loaded)
-        }
-    }, [user, getPersistedState, generateFallbackNotifications])
+        loaded.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+        setNotifications(loaded)
+    }, [user, getPersistedState])
 
     // Initial load
     useEffect(() => {

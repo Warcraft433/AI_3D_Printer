@@ -31,8 +31,9 @@ public record ModelResponse(
         String url = (entity.getFilePath() != null && !entity.getFilePath().isBlank())
             ? (entity.getId() != null ? "/api/models/" + entity.getId() + "/file" + ext : (entity.getFilePath().startsWith("/") ? entity.getFilePath() : "/media/" + entity.getFilePath()))
             : "";
-        boolean fallback = entity.getErrorDetail() != null && entity.getErrorDetail().contains("[DEMO FALLBACK]");
-        boolean procedural = entity.getErrorDetail() != null && entity.getErrorDetail().contains("[PROCEDURAL CAD]");
+        boolean cadFallback = entity.getErrorDetail() != null && entity.getErrorDetail().startsWith("[PROCEDURAL CAD FALLBACK]");
+        boolean fallback = cadFallback || entity.getErrorDetail() != null && entity.getErrorDetail().contains("[DEMO FALLBACK]");
+        boolean procedural = cadFallback || entity.getErrorDetail() != null && entity.getErrorDetail().contains("[PROCEDURAL CAD]");
         boolean shapE = entity.getErrorDetail() != null && (entity.getErrorDetail().contains("[SHAP-E NEURAL]") || entity.getErrorDetail().contains("[SHAP-E VISION]"));
         String method = procedural ? "procedural_cad" : (shapE ? "shap_e" : (fallback ? "demo_fallback" : "ai_inference"));
         return new ModelResponse(

@@ -78,7 +78,7 @@ public class SlicerService {
 
         // 4. Windows project-local locations
         List<String> windowsCandidates = List.of(
-                "c:/Projects01/AI_3D_Printer/tools/PrusaSlicer/PrusaSlicer-2.9.6/prusa-slicer-console.exe",
+                "../tools/PrusaSlicer/PrusaSlicer-2.9.6/prusa-slicer-console.exe",
                 "tools/PrusaSlicer/PrusaSlicer-2.9.6/prusa-slicer-console.exe",
                 "tools/PrusaSlicer/prusa-slicer-console.exe"
         );

@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SlicerServiceTest {
 
-    private final String realSlicerPath = "c:/Projects01/AI_3D_Printer/tools/PrusaSlicer/PrusaSlicer-2.9.6/prusa-slicer-console.exe";
+    private final String realSlicerPath = SlicerService.resolveSlicerPath(System.getenv("SLICER_PATH"));
     private final String printerProfile = "Original Prusa i3 MK3S & MK3S+";
 
     @Test
@@ -157,21 +157,28 @@ class SlicerServiceTest {
 
     @Test
     void slicerProducesGenuineGCodeForValidMesh(@TempDir Path tempDir) throws Exception {
-        File binary = new File(realSlicerPath);
-        if (!binary.exists()) {
-            return; // Skip if binary not in environment
-        }
-
+        org.junit.jupiter.api.Assumptions.assumeTrue(new File(realSlicerPath).isFile(), "Install PrusaSlicer");
         SlicerService service = new SlicerService(realSlicerPath, printerProfile);
+        Path cubeObj = tempDir.resolve("cube.obj");
+        Files.writeString(cubeObj, """
+                v 0 0 0
+                v 20 0 0
+                v 20 20 0
+                v 0 20 0
+                v 0 0 20
+                v 20 0 20
+                v 20 20 20
+                v 0 20 20
+                f 4 3 2 1
+                f 5 6 7 8
+                f 1 2 6 5
+                f 2 3 7 6
+                f 3 4 8 7
+                f 4 1 5 8
+                """);
 
-        // Path to validated procedural King or Knight OBJ
-        Path kingObj = Path.of("c:/Projects01/AI_3D_Printer/artifacts/test_cad/cli_king.obj");
-        if (!Files.exists(kingObj)) {
-            return;
-        }
-
-        Path outGcode = tempDir.resolve("king_test.gcode");
-        SlicerService.SlicingResult result = service.slice(kingObj, outGcode, printerProfile);
+        Path outGcode = tempDir.resolve("cube.gcode");
+        SlicerService.SlicingResult result = service.slice(cubeObj, outGcode, printerProfile);
 
         assertTrue(result.success(), "Slicing should succeed: " + result.errorDetail());
         assertEquals(0, result.exitCode());
