@@ -442,7 +442,7 @@ public class DashboardController {
                     // Real-time broadcast to dashboard and job subscribers
                     String timeStr = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
                     String imageUrl = "/media/" + (log.getFrameImage() != null ? log.getFrameImage() : "");
-                    eventPublisher.publishDashboardAlert(Map.of(
+                    eventPublisher.publishDashboardAlert(activeJob.getModel().getUser().getId(), Map.of(
                         "defect", "Spaghetti",
                         "confidence", peak,
                         "action", action,

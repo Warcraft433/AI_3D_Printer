@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Cpu, Printer, Zap, AlertTriangle, Activity, Clock, BarChart3, TrendingUp } from 'lucide-react'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import { motion, AnimatePresence } from 'framer-motion'
-import api, { getWebSocketUrl } from '../services/api'
+import api, { openSocket } from '../services/api'
 
 function StatCard({ icon: Icon, label, value, sub, color = 'primary' }) {
     const colors = { 
@@ -53,8 +53,7 @@ export default function Dashboard() {
         fetchStats()
         const interval = setInterval(fetchStats, 10000)
 
-        const wsUrl = getWebSocketUrl('/ws/dashboard/')
-        const socket = new WebSocket(wsUrl)
+        const socket = openSocket('/ws/dashboard/')
 
         socket.onmessage = (e) => {
             const data = JSON.parse(e.data)

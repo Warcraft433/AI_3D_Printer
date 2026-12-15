@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
-import api, { getWebSocketUrl } from '../services/api'
+import api, { openSocket } from '../services/api'
 import { useAuth } from './AuthContext'
 
 const NotificationContext = createContext(null)
@@ -186,8 +186,7 @@ export function NotificationProvider({ children }) {
 
         const connectWs = () => {
             try {
-                const wsUrl = getWebSocketUrl('/ws/dashboard/')
-                socket = new WebSocket(wsUrl)
+                socket = openSocket('/ws/dashboard/')
                 wsRef.current = socket
 
                 socket.onopen = () => {

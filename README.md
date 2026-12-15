@@ -162,6 +162,8 @@ AI_3D_Printer/
 
 ## 🛠️ Testing & Quality Assurance
 
+On a disposable local stack, run `python tests/e2e_test.py` with requests and websockets 14+ installed. It creates two users and one model, verifies WebSocket access, slices a knight and downloads the resulting G-code. It sends no printer commands.
+
 All services include automated test suites:
 
 - **Backend (Java)**:

@@ -47,7 +47,12 @@ api.interceptors.response.use(
     }
 )
 
-export function getWebSocketUrl(path) {
+export function openSocket(path) {
+    const token = localStorage.getItem('access') || localStorage.getItem('token')
+    return new WebSocket(getWebSocketUrl(path), ['printguard', 'auth.' + token])
+}
+
+function getWebSocketUrl(path) {
     const cleanPath = path.startsWith('/') ? path : `/${path}`
     if (import.meta.env.VITE_WS_URL) {
         const base = import.meta.env.VITE_WS_URL.replace(/\/$/, '')

@@ -86,7 +86,7 @@ public class SecurityConfig {
                 .requestMatchers("/media/**").permitAll()
 
                 // WebSocket endpoints
-                .requestMatchers("/ws/**").permitAll()
+                .requestMatchers("/ws/**").authenticated()
 
                 // All other API endpoints require authentication
                 .requestMatchers("/api/**").authenticated()

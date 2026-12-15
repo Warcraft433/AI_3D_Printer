@@ -15,7 +15,12 @@ import java.util.Map;
 import java.util.Set;
 
 @Component
-public class DashboardWebSocketHandler extends TextWebSocketHandler {
+public class DashboardWebSocketHandler extends TextWebSocketHandler implements org.springframework.web.socket.SubProtocolCapable {
+    @Override
+    public java.util.List<String> getSubProtocols() {
+        return java.util.List.of("printguard");
+    }
+
     private final Set<WebSocketSession> sessions = Collections.synchronizedSet(new HashSet<>());
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -39,12 +44,14 @@ public class DashboardWebSocketHandler extends TextWebSocketHandler {
         } catch (IOException ignored) {}
     }
 
-    public void broadcast(Map<String, Object> payload) {
+    public void broadcast(Long owner, Map<String, Object> payload) {
         try {
             String json = objectMapper.writeValueAsString(payload);
             TextMessage message = new TextMessage(json);
             synchronized (sessions) {
                 for (WebSocketSession session : sessions) {
+                    var attrs = session.getAttributes();
+                    if (!Boolean.TRUE.equals(attrs.get("admin")) && !owner.equals(attrs.get("userId"))) continue;
                     if (session.isOpen()) {
                         try {
                             session.sendMessage(message);

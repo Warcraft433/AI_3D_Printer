@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Printer, Clock, CheckCircle, XCircle, Pause, ArrowRight, Download, FileCode, Trash2, AlertTriangle, Layers } from 'lucide-react'
-import api, { getWebSocketUrl, getAuthenticatedUrl } from '../services/api'
+import api, { openSocket, getAuthenticatedUrl } from '../services/api'
 import GCodePreviewModal from '../components/GCodePreviewModal'
 
 const PIPE_STEPS = ['Model', 'Slicing', 'G-Code', 'Printer']
@@ -29,8 +29,7 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
             return
         }
 
-        const wsUrl = getWebSocketUrl(`/ws/print-jobs/${job.id}/`)
-        const socket = new WebSocket(wsUrl)
+        const socket = openSocket(`/ws/print-jobs/${job.id}/`)
 
         socket.onopen = () => console.log(`WS Connected for Job ${job.id}`)
 

@@ -19,7 +19,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Component
-public class ModelGenerationWebSocketHandler extends TextWebSocketHandler {
+public class ModelGenerationWebSocketHandler extends TextWebSocketHandler implements org.springframework.web.socket.SubProtocolCapable {
+    @Override
+    public java.util.List<String> getSubProtocols() {
+        return java.util.List.of("printguard");
+    }
+
     private final Map<Long, Set<WebSocketSession>> modelSessions = new ConcurrentHashMap<>();
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final Pattern MODEL_ID_PATTERN = Pattern.compile(".*/ws/generation/(\\d+)/?.*");

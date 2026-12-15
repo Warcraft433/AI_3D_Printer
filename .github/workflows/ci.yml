@@ -132,6 +132,11 @@ jobs:
             -d '{"prompt":"Chess Knight","output_path":"/app/media/test.obj"}' http://localhost:8001/api/geometry/generate
           docker compose exec -T backend test -s /app/media/test.obj
           docker compose exec -T redis redis-cli ping | grep PONG
+      - name: Verify login, WebSocket access, model and G-code download
+        run: |
+          python3 -m venv "$RUNNER_TEMP/printguard-tests"
+          "$RUNNER_TEMP/printguard-tests/bin/pip" install requests 'websockets>=14'
+          "$RUNNER_TEMP/printguard-tests/bin/python" tests/e2e_test.py
       - name: Show startup errors
         if: failure()
         run: docker compose logs --tail 60 backend ai-service
