@@ -17,6 +17,7 @@ public class PrintJobEntity {
     @Column(name = "gcode_path", length = 500, nullable = false)
     private String gcodePath = "";
 
+    @org.hibernate.annotations.ColumnDefault("false")
     @Column(name = "printer_profile_verified", nullable = false)
     private boolean printerProfileVerified;
 
