@@ -71,6 +71,8 @@ Install PrusaSlicer separately. Set `SLICER_PATH` to the console executable if i
 
 For Docker Compose, set unique `SPRING_DATASOURCE_PASSWORD`, `PRINTGUARD_JWT_SECRET` (at least 64 random characters), and `AI_SERVICE_API_KEY` values outside source control. Run `docker compose up --build`. In Compose, place the exported INI under `./data` and use its container path, for example `SLICER_CONFIG=/app/data/printer.ini`. A fresh Compose database gets the role names needed by Flyway V2. Existing volumes need those roles provisioned separately. Never run the bootstrap SQL on a managed Supabase instance.
 
+To publish a portfolio demo on a Linux server, follow the [HTTPS deployment guide](docs/portfolio-demo.md).
+
 ### 2. Start Everything with One Click
 Double-click:
 ```cmd

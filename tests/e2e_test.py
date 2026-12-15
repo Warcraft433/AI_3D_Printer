@@ -23,7 +23,7 @@ def register():
 
 
 def socket_check(path, token):
-    with connect(WS + path, subprotocols=["printguard", "auth." + token], open_timeout=10) as ws:
+    with connect(WS + path, origin=BASE, subprotocols=["printguard", "auth." + token], open_timeout=10) as ws:
         assert ws.subprotocol == "printguard"
         ws.send("PING")
         assert "PONG" in ws.recv(timeout=5)
