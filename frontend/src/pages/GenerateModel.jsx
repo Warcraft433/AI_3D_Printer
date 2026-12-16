@@ -262,7 +262,8 @@ export default function GenerateModel() {
     const handleSliceAndPrint = async () => {
         if (!activeDisplayTask?.id) return
         try {
-            const res = await api.post('/print-jobs/', { model: activeDisplayTask.id })
+            const endpoint = hostedCpu ? '/print-jobs/async/' : '/print-jobs/'
+            const res = await api.post(endpoint, { model: activeDisplayTask.id })
             setSlicingJobId(res.data.id)
             setIsSlicingModalOpen(true)
         } catch (err) {

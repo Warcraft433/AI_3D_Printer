@@ -22,7 +22,7 @@ class CpuModelGeneratorTest {
         Path obj = temp.resolve("ring.obj");
         Path stl = temp.resolve("gear.stl");
         assertEquals(true, CpuModelGenerator.text("30 mm ring", obj, "obj").get("success"));
-        assertTrue(Files.readString(obj).contains("\nf "));
+        assertEquals(384, Files.readAllLines(obj).stream().filter(line -> line.startsWith("f ")).count());
         assertEquals(true, CpuModelGenerator.text("35 mm gear", stl, "stl").get("success"));
         byte[] bytes = Files.readAllBytes(stl);
         int triangles = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(80);

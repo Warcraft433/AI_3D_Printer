@@ -8,7 +8,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader'
 import { useLoader } from '@react-three/fiber'
 import * as THREE from 'three'
-import api, { getAuthenticatedUrl } from '../services/api'
+import api, { getAuthenticatedUrl, hostedCpu } from '../services/api'
 import SlicingModal from '../components/SlicingModal'
 
 // ── display mode constants ──────────────────────────────────────────────────
@@ -385,7 +385,8 @@ export default function ModelHistory() {
 
     const handleSlice = async (modelId) => {
         try {
-            const resp = await api.post('/print-jobs/', { model: modelId })
+            const endpoint = hostedCpu ? '/print-jobs/async/' : '/print-jobs/'
+            const resp = await api.post(endpoint, { model: modelId })
             setSlicingJob(resp.data.id)
             setSlicingModelName(models.find(m => m.id === modelId)?.prompt || 'Selected Model')
             if (selected) setSelected(null)

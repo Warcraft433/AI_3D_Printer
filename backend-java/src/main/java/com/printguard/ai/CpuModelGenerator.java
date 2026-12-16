@@ -37,21 +37,40 @@ final class CpuModelGenerator {
         var sizeMatch = SIZE.matcher(text);
         double size = sizeMatch.find() ? Double.parseDouble(sizeMatch.group(1)) : 30;
         if (size < 5 || size > 80) return failure("Choose a size between 5 and 80 mm.");
-        boolean[][] mask = new boolean[GRID][GRID];
-        for (int y = 0; y < GRID; y++) {
-            for (int x = 0; x < GRID; x++) {
-                double dx = (x + 0.5) / GRID * 2 - 1;
-                double dy = (y + 0.5) / GRID * 2 - 1;
-                double radius = Math.hypot(dx, dy);
-                mask[y][x] = switch (shape) {
-                    case "box" -> true;
-                    case "ring" -> radius <= 1 && radius >= 0.5;
-                    case "gear" -> radius >= 0.24 && radius <= (Math.cos(12 * Math.atan2(dy, dx)) > 0 ? 1 : 0.82);
-                    default -> radius <= 1;
-                };
+        String description = "Generated a " + shape + " using CPU procedural CAD.";
+        if (shape.equals("box")) return write(new boolean[][] {{true}}, size, size, target, format, description);
+        return save(radialMesh(shape, size), target, format, description);
+    }
+
+    private static Mesh radialMesh(String shape, double diameter) {
+        int segments = 48;
+        boolean gear = shape.equals("gear");
+        double innerRadius = shape.equals("ring") ? 0.5 : 0.24;
+        Mesh mesh = new Mesh(diameter / 2, 6);
+        Point[] outer = new Point[segments];
+        Point[] inner = new Point[segments];
+        for (int i = 0; i < segments; i++) {
+            double angle = 2 * Math.PI * i / segments;
+            double radius = gear && (i % 4 == 0 || i % 4 == 3) ? 0.82 : 1;
+            outer[i] = new Point(radius * Math.cos(angle), radius * Math.sin(angle), 0);
+            inner[i] = new Point(innerRadius * Math.cos(angle), innerRadius * Math.sin(angle), 0);
+        }
+        Point center = new Point(0, 0, 0);
+        for (int i = 0; i < segments; i++) {
+            int next = (i + 1) % segments;
+            Point a = outer[i], b = outer[next];
+            mesh.wall(a, b);
+            if (shape.equals("cylinder")) {
+                mesh.triangle(center.top(), a.top(), b.top());
+                mesh.triangle(center, b, a);
+            } else {
+                Point c = inner[next], d = inner[i];
+                mesh.quad(a.top(), b.top(), c.top(), d.top());
+                mesh.quad(d, c, b, a);
+                mesh.wall(c, d);
             }
         }
-        return write(mask, size, shape.equals("box") ? size : 6, target, format, "Generated a " + shape + " using CPU procedural CAD.");
+        return mesh;
     }
 
     static Map<String, Object> image(MultipartFile file, Path target, String format) {
@@ -112,6 +131,10 @@ final class CpuModelGenerator {
             }
         }
         if (mesh.faces.isEmpty()) return failure("No foreground silhouette was found. Use a contrasting background or a transparent PNG.");
+        return save(mesh, target, format, description);
+    }
+
+    private static Map<String, Object> save(Mesh mesh, Path target, String format, String description) {
         try {
             if ("stl".equalsIgnoreCase(format)) mesh.writeStl(target);
             else mesh.writeObj(target);
@@ -129,7 +152,7 @@ final class CpuModelGenerator {
         return Map.of("success", false, "error", message);
     }
 
-    private record Point(int x, int y, int z) {
+    private record Point(double x, double y, int z) {
         Point top() { return new Point(x, y, 1); }
     }
 
@@ -142,6 +165,7 @@ final class CpuModelGenerator {
         Mesh(double scale, double height) { this.scale = scale; this.height = height; }
 
         int index(Point point) { return points.computeIfAbsent(point, ignored -> points.size()); }
+        void triangle(Point a, Point b, Point c) { faces.add(new int[] {index(a), index(b), index(c)}); }
 
         void quad(Point a, Point b, Point c, Point d) {
             int first = index(a), next = index(b), third = index(c), fourth = index(d);

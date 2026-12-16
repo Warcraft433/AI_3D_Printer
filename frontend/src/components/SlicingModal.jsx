@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Download, CheckCircle, Printer, Loader2, FileCode, Check, XCircle, Layers } from 'lucide-react';
-import api, { openSocket } from '../services/api';
+import api, { hostedCpu, openSocket } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import GCodePreviewModal from './GCodePreviewModal';
 
@@ -28,17 +28,27 @@ export default function SlicingModal({ isOpen, onClose, jobId, modelName }) {
         setProgress(0);
         setError(null);
 
-        // Fetch current job status immediately in case slicing completed synchronously
-        api.get(`/print-jobs/${jobId}/`).then(res => {
-            const data = res.data;
-            if (data && data.status) {
-                setStatus(data.status);
-                if (data.status === 'ready_to_print' || data.status === 'completed') setProgress(100);
-                else if (data.status === 'running_prusaslicer') setProgress(60);
-                else if (data.status === 'generating_gcode') setProgress(90);
-                else if (data.status === 'failed') setError(data.error_detail || 'Slicing failed');
+        const request = new AbortController();
+        let poll;
+        let finished = false;
+        const terminal = ['ready_to_print', 'completed', 'printing', 'failed'];
+        async function checkStatus() {
+            try {
+                const { data } = await api.get(`/print-jobs/${jobId}/`, { signal: request.signal });
+                if (finished || request.signal.aborted) return;
+                if (data?.status && data.status !== 'slicing') setStatus(data.status);
+                if (terminal.includes(data?.status)) {
+                    finished = true;
+                    if (data.status === 'failed') setError(data.error_detail || 'Slicing failed');
+                    else setProgress(100);
+                } else if (data?.status === 'running_prusaslicer') setProgress(60);
+                else if (data?.status === 'generating_gcode') setProgress(90);
+            } catch (err) {
+                if (!request.signal.aborted) console.error('Status fetch error:', err);
             }
-        }).catch(err => console.error('Status fetch error:', err));
+            if (hostedCpu && !finished && !request.signal.aborted) poll = window.setTimeout(checkStatus, 4000);
+        }
+        checkStatus();
 
         const socket = openSocket(`/ws/print-jobs/${jobId}/`);
 
@@ -47,6 +57,10 @@ export default function SlicingModal({ isOpen, onClose, jobId, modelName }) {
         socket.onmessage = (event) => {
             const data = JSON.parse(event.data);
             if (data.status) {
+                if (terminal.includes(data.status)) {
+                    finished = true;
+                    window.clearTimeout(poll);
+                }
                 setStatus(data.status);
                 // simulate some progress purely for visual feedback based on status
                 if (data.status === 'slicing_started') setProgress(10);
@@ -62,7 +76,11 @@ export default function SlicingModal({ isOpen, onClose, jobId, modelName }) {
 
         socket.onclose = () => console.log('Slicing WS Closed');
 
-        return () => socket.close();
+        return () => {
+            request.abort();
+            window.clearTimeout(poll);
+            socket.close();
+        };
     }, [isOpen, jobId]);
 
     if (!isOpen) return null;
