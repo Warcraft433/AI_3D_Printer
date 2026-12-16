@@ -17,15 +17,26 @@ const Settings = lazy(() => import('./pages/Settings'))
 const PrinterControl = lazy(() => import('./pages/PrinterControl'))
 const GCodePreview = lazy(() => import('./pages/GCodePreview'))
 
-function ProtectedRoute({ children }) {
-    const { user, loading } = useAuth()
-    if (loading) {
-        return (
-            <div className="min-h-screen bg-surface flex items-center justify-center">
-                <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+function SessionStatus() {
+    const { sessionError, retrySession } = useAuth()
+    return (
+        <main className="grid min-h-dvh place-items-center p-6">
+            <div className="glass-card w-full max-w-sm space-y-3">
+                <h1 className="font-semibold">PrintGuard AI</h1>
+                {sessionError ? (
+                    <>
+                        <p role="alert" className="text-muted">Could not verify your session. Try again when the server is available.</p>
+                        <button type="button" className="btn-primary" onClick={retrySession}>Try again</button>
+                    </>
+                ) : <p role="status" className="text-muted">Opening your workspace…</p>}
             </div>
-        )
-    }
+        </main>
+    )
+}
+
+function ProtectedRoute({ children }) {
+    const { user, loading, sessionError } = useAuth()
+    if (loading || sessionError) return <SessionStatus />
     if (!user) {
         return <Navigate to="/login" replace />
     }
@@ -33,14 +44,8 @@ function ProtectedRoute({ children }) {
 }
 
 function PublicRoute({ children }) {
-    const { user, loading } = useAuth()
-    if (loading) {
-        return (
-            <div className="min-h-screen bg-surface flex items-center justify-center">
-                <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            </div>
-        )
-    }
+    const { user, loading, sessionError } = useAuth()
+    if (loading || sessionError) return <SessionStatus />
     if (user) {
         return <Navigate to="/" replace />
     }

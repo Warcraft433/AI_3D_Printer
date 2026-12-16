@@ -27,6 +27,8 @@ public class PauseWorkflow {
     private final WebSocketEventPublisher events;
     @Value("${printguard.media-dir:media}")
     private String mediaDir;
+    @Value("${printguard.pause-reconciliation-enabled:true}")
+    private boolean reconciliationEnabled = true;
 
     public PauseWorkflow(PrintJobRepository jobs, PauseAttemptRepository attempts, ErrorLogRepository incidents,
                          OctoPrintService printer, TransactionTemplate transaction, EntityManager entities,
@@ -65,6 +67,7 @@ public class PauseWorkflow {
 
     @Scheduled(fixedDelay = 10000)
     public void reconcile() {
+        if (!reconciliationEnabled) return;
         var cutoff = OffsetDateTime.now().minusSeconds(30);
         for (var candidate : attempts.due(List.of(PauseAttempt.State.REQUESTED, PauseAttempt.State.UNCONFIRMED), cutoff, PageRequest.of(0, 10))) {
             Long jobId = candidate.getJobId();
