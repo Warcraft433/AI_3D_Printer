@@ -203,6 +203,15 @@ public class PrintJobController {
                 }
                 initial.setErrorDetail(notice);
             } catch (Exception e) {
+                if (storageService.isDatabaseStorage()) {
+                    initial.setStatus("failed");
+                    initial.setProgress(0);
+                    initial.setGcodePath("");
+                    initial.setErrorDetail("Unable to store G-code. Check your storage limit and retry.");
+                    PrintJobEntity saved = repository.save(initial);
+                    eventPublisher.publishPrintJobStatus(saved.getId(), "failed", 0, Map.of(), saved.getErrorDetail());
+                    return ResponseEntity.unprocessableEntity().body(PrintJobResponse.from(saved));
+                }
                 initial.setGcodePath("gcode/" + gcodeFilename);
                 initial.setErrorDetail(result.warnings().isBlank() ? "" : "[Slicer Notice] " + result.warnings());
             }
@@ -493,11 +502,15 @@ public class PrintJobController {
     }
 
     @PostMapping({"/clear-finished", "/clear-finished/"})
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Map<String, Object>> clearFinished() {
         UserEntity user = securityUtils.requireCurrentUser();
         List<PrintJobEntity> finished = securityUtils.isAdmin(user)
                 ? repository.findByStatusIn(List.of("completed", "failed", "cancelled"))
                 : repository.findByUserIdAndStatusInOrderByCreatedAtDesc(user.getId(), List.of("completed", "failed", "cancelled"));
+        if (storageService.isDatabaseStorage()) {
+            finished.forEach(job -> storageService.deleteDatabaseFile(job.getModel().getUser().getId(), job.getGcodePath()));
+        }
         repository.deleteAll(finished);
         return ResponseEntity.ok(Map.of("cleared", finished.size()));
     }

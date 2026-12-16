@@ -34,6 +34,9 @@ public class SecurityConfig {
     @Value("${printguard.cors.allowed-origins:${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000}}")
     private String allowedOrigins;
 
+    @Value("${printguard.private-media:false}")
+    private boolean privateMedia;
+
     public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter) {
         this.jwtAuthFilter = jwtAuthFilter;
     }
@@ -64,7 +67,9 @@ public class SecurityConfig {
                     ));
                 })
             )
-            .authorizeHttpRequests(auth -> auth
+            .authorizeHttpRequests(auth -> {
+                if (privateMedia) auth.requestMatchers("/media/**").denyAll();
+                auth
                 // Allow CORS preflight OPTIONS
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
@@ -92,8 +97,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/**").authenticated()
 
                 // Any other request permit
-                .anyRequest().permitAll()
-            )
+                .anyRequest().permitAll();
+            })
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

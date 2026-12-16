@@ -81,6 +81,11 @@ public class AsyncSlicingEventListener {
                     }
                     job.setErrorDetail(notice);
                 } catch (Exception e) {
+                    if (storageService.isDatabaseStorage()) {
+                        job.setGcodePath("");
+                        job.setProgress(0);
+                        throw new IllegalStateException("Unable to store G-code. Check your storage limit and retry.", e);
+                    }
                     job.setGcodePath("gcode/" + event.gcodeFilename());
                     job.setErrorDetail(result.warnings().isBlank() ? "" : "[Slicer Notice] " + result.warnings());
                 }

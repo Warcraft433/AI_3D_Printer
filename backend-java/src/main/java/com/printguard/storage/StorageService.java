@@ -5,6 +5,7 @@ import com.printguard.models.GeneratedModelEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
@@ -33,6 +34,7 @@ public class StorageService {
 
     private final SupabaseStorageService supabaseStorageService;
     private final String mediaDir;
+    private PostgresArtifactStore postgres;
 
     public StorageService(
             SupabaseStorageService supabaseStorageService,
@@ -45,8 +47,17 @@ public class StorageService {
         return supabaseStorageService.isConfigured();
     }
 
+    @Autowired(required = false)
+    void setPostgresArtifactStore(PostgresArtifactStore postgres) {
+        this.postgres = postgres;
+    }
+
+    public boolean isDatabaseStorage() {
+        return postgres != null;
+    }
+
     public String getStorageType() {
-        return isCloudActive() ? "supabase" : "local";
+        return isDatabaseStorage() ? "postgres" : isCloudActive() ? "supabase" : "local";
     }
 
     public String getMediaDir() {
@@ -75,6 +86,10 @@ public class StorageService {
         // Always ensure local cache copy exists for slicing / fast access
         String localRelPath = "users/" + userId + "/models/" + safeName;
         Path localPath = Paths.get(mediaDir, localRelPath);
+        if (isDatabaseStorage()) {
+            postgres.save(userId, localRelPath, content);
+            return new StoredFile(localRelPath, "neon", "postgres", mime, content.length, localPath.toString());
+        }
         Files.createDirectories(localPath.getParent());
         Files.write(localPath, content);
 
@@ -122,6 +137,10 @@ public class StorageService {
 
         String localRelPath = "users/" + userId + "/gcode/" + safeName;
         Path localPath = Paths.get(mediaDir, localRelPath);
+        if (isDatabaseStorage()) {
+            postgres.save(userId, localRelPath, content);
+            return new StoredFile(localRelPath, "neon", "postgres", mime, content.length, localPath.toString());
+        }
         Files.createDirectories(localPath.getParent());
         Files.write(localPath, content);
 
@@ -161,6 +180,10 @@ public class StorageService {
         }
 
         String rawPath = model.getFilePath().trim();
+        if (isDatabaseStorage()) {
+            byte[] saved = postgres.load(model.getUser().getId(), rawPath);
+            if (saved != null) return saved;
+        }
 
         // 1. Try Supabase Storage if configured and path matches cloud pattern
         if (isCloudActive() && (rawPath.startsWith("users/") || rawPath.contains("models/"))) {
@@ -205,6 +228,10 @@ public class StorageService {
         }
 
         String rawPath = job.getGcodePath().trim();
+        if (isDatabaseStorage()) {
+            byte[] saved = postgres.load(job.getModel().getUser().getId(), rawPath);
+            if (saved != null) return saved;
+        }
 
         // 1. Try Supabase Storage if configured
         if (isCloudActive()) {
@@ -256,5 +283,9 @@ public class StorageService {
             return UUID.randomUUID().toString().substring(0, 8) + ".obj";
         }
         return Paths.get(filename).getFileName().toString().replaceAll("[^a-zA-Z0-9._-]", "_");
+    }
+
+    public void deleteDatabaseFile(Long userId, String path) {
+        if (isDatabaseStorage() && path != null && !path.isBlank()) postgres.delete(userId, path);
     }
 }

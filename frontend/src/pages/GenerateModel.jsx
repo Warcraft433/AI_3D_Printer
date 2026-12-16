@@ -24,7 +24,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader'
 import * as THREE from 'three'
 import { useGeneration } from '../context/GenerationContext'
-import api, { getAuthenticatedUrl } from '../services/api'
+import api, { getAuthenticatedUrl, hostedCpu } from '../services/api'
 import SlicingModal from '../components/SlicingModal'
 
 // ── Curated Inspiration Prompts ──────────────────────────────────────────────
@@ -36,6 +36,8 @@ const INSPIRATION_CHIPS = [
     { label: '⚙️ Spur Gear', prompt: 'Mechanical 12-tooth spur gear with center bore' },
     { label: '🏺 Spiral Vase', prompt: 'Parametric spiral fluted ceramic flower vase' },
 ]
+
+const CPU_PROMPTS = ['30 mm box', '25 mm cylinder', '40 mm ring', '35 mm gear'].map(prompt => ({ label: prompt, prompt }))
 
 // ── Quality Step Presets ─────────────────────────────────────────────────────
 const QUALITY_PRESETS = [
@@ -192,7 +194,7 @@ export default function GenerateModel() {
         if (isImageMode) {
             if (!imageFile) return
             startImageGeneration(imageFile, imageSteps || 32, {
-                engine: 'shap-e',
+                engine: hostedCpu ? 'procedural' : 'shap-e',
                 guidanceScale: 3.0,
                 format: outputFormat,
                 name: imageTitle || imageFile.name,
@@ -200,7 +202,7 @@ export default function GenerateModel() {
         } else {
             if (!textPrompt || !textPrompt.trim()) return
             startTextGeneration(textPrompt.trim(), textSteps || 32, {
-                engine: 'shap-e',
+                engine: hostedCpu ? 'procedural' : 'shap-e',
                 guidanceScale: 15.0,
                 format: outputFormat,
             })
@@ -283,7 +285,7 @@ export default function GenerateModel() {
                             </div>
                             <div>
                                 <h1 className="text-base font-bold text-white tracking-wide">3D Creation Studio</h1>
-                                <p className="text-xs text-muted">OpenAI Shap-E Neural Diffusion</p>
+                                <p className="text-xs text-muted">{hostedCpu ? 'CPU procedural generation' : 'OpenAI Shap-E Neural Diffusion'}</p>
                             </div>
                         </div>
 
@@ -354,7 +356,7 @@ export default function GenerateModel() {
                                     Quick Inspiration Ideas
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
-                                    {INSPIRATION_CHIPS.map((chip) => (
+                                    {(hostedCpu ? CPU_PROMPTS : INSPIRATION_CHIPS).map((chip) => (
                                         <button
                                             key={chip.label}
                                             type="button"
@@ -447,7 +449,11 @@ export default function GenerateModel() {
                     )}
 
                     {/* QUALITY & STEPS PRESETS */}
-                    <div className="space-y-2 pt-1 border-t border-border/40">
+                    {hostedCpu ? (
+                        <p className="text-xs text-muted">{isImageMode
+                            ? 'Upload a high-contrast PNG or JPEG under 2 MB to extrude its silhouette.'
+                            : 'Use box, cylinder, ring, or gear. Optionally add a size between 5 and 80 mm.'}</p>
+                    ) : <div className="space-y-2 pt-1 border-t border-border/40">
                         <label className="label flex items-center justify-between">
                             <span>Synthesis Quality (Diffusion Steps)</span>
                             <span className="text-xs text-primary font-medium">GPU Accelerated</span>
@@ -475,7 +481,7 @@ export default function GenerateModel() {
                                 )
                             })}
                         </div>
-                    </div>
+                    </div>}
 
                     {/* OUTPUT FORMAT */}
                     <div className="flex items-center justify-between pt-1">

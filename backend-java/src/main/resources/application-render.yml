@@ -1,0 +1,26 @@
+server:
+  forward-headers-strategy: framework
+  tomcat:
+    threads:
+      min-spare: 2
+      max: 12
+    accept-count: 16
+    max-swallow-size: 3MB
+
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 0
+  servlet:
+    multipart:
+      file-size-threshold: 0B
+      max-file-size: 2MB
+      max-request-size: 3MB
+  jmx:
+    enabled: false
+
+printguard:
+  cpu-generation: true
+  bounded-slicing: true
+  private-media: true

@@ -2,7 +2,7 @@ import { frameSummary, pauseMessage } from '../services/monitoring.js'
 import React, { useState, useEffect, useRef } from 'react'
 import { Camera, CameraOff, AlertTriangle, ShieldCheck, RefreshCw, Volume2, VolumeX, Eye, PauseCircle, PlayCircle, Settings2 } from 'lucide-react'
 import { usePrinter } from '../context/PrinterContext'
-import api from '../services/api'
+import api, { hostedCpu } from '../services/api'
 
 export default function AIMonitoring() {
     const { isConnected, pausePrint } = usePrinter()
@@ -281,10 +281,11 @@ export default function AIMonitoring() {
                     {!isStreaming ? (
                         <button
                             onClick={() => startCamera(selectedDeviceId)}
+                            disabled={hostedCpu}
                             className="col-span-2 flex min-h-11 items-center justify-center gap-2 px-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-sm font-semibold rounded-lg shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
                         >
                             <Camera className="w-4 h-4" />
-                            Start Webcam
+                            {hostedCpu ? 'Webcam inference requires the Python AI service' : 'Start Webcam'}
                         </button>
                     ) : (
                         <button

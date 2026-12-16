@@ -369,6 +369,7 @@ public class ModelController {
 
     @CacheEvict(value = "modelMetadata", key = "#id")
     @DeleteMapping({"/{id}", "/{id}/"})
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         GeneratedModelEntity entity = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Model not found"));
@@ -377,6 +378,7 @@ public class ModelController {
         if (storageService.isCloudActive() && entity.getFilePath() != null && !entity.getFilePath().isBlank()) {
             storageService.getSupabaseStorageService().deleteFile(entity.getFilePath());
         }
+        if (storageService.isDatabaseStorage()) storageService.deleteDatabaseFile(entity.getUser().getId(), entity.getFilePath());
 
         repository.delete(entity);
         return ResponseEntity.noContent().build();

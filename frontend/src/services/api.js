@@ -1,5 +1,7 @@
 import axios from 'axios'
 
+export const hostedCpu = import.meta.env.VITE_CPU_GENERATION === 'true'
+
 const getBaseUrl = () => {
     const rawUrl = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '/api'
     const trimmed = (rawUrl || '/api').replace(/\/+$/, '')
@@ -8,6 +10,7 @@ const getBaseUrl = () => {
 
 const api = axios.create({
     baseURL: getBaseUrl(),
+    ...(hostedCpu ? { timeout: 120_000 } : {}),
     headers: { 'Content-Type': 'application/json' },
 })
 

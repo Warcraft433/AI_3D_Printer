@@ -18,6 +18,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,6 +33,11 @@ public class SlicerService {
 
     @Value("${SLICER_CONFIG:}")
     private String slicerConfig = "";
+
+    @Value("${printguard.bounded-slicing:false}")
+    private boolean boundedSlicing;
+
+    private final Semaphore sliceSlot = new Semaphore(1);
 
     @Autowired
     public SlicerService(
@@ -161,6 +167,17 @@ public class SlicerService {
     @RateLimiter(name = "slicerService", fallbackMethod = "sliceRateLimitFallback")
     @Retry(name = "slicerService", fallbackMethod = "sliceFallback")
     public SlicingResult slice(Path modelFilePath, Path outputGcodePath, String targetProfile) {
+        if (!boundedSlicing) return sliceFile(modelFilePath, outputGcodePath, targetProfile);
+        if (!sliceSlot.tryAcquire()) return new SlicingResult(false, -1, 0L, "", "",
+                "Another model is being sliced. Try again when it finishes.", false, null);
+        try {
+            return sliceFile(modelFilePath, outputGcodePath, targetProfile);
+        } finally {
+            sliceSlot.release();
+        }
+    }
+
+    private SlicingResult sliceFile(Path modelFilePath, Path outputGcodePath, String targetProfile) {
         if (!isAvailable()) {
             return new SlicingResult(
                     false,
@@ -241,6 +258,10 @@ public class SlicerService {
 
             List<String> command = new ArrayList<>();
             command.add(slicerPath);
+            if (boundedSlicing) {
+                command.add("--threads");
+                command.add("1");
+            }
             if (!slicerConfig.isBlank()) {
                 command.add("--load");
                 command.add(slicerConfig);
@@ -326,6 +347,9 @@ public class SlicerService {
             }
 
             long gcodeSize = Files.size(outputGcodePath);
+            if (boundedSlicing && gcodeSize > 4L * 1024 * 1024) {
+                return new SlicingResult(false, -1, gcodeSize, "", "", "The G-code exceeds the hosted 4 MiB file limit.", false, null);
+            }
 
             // Verify real G-code commands
             boolean hasExtrusion = false;

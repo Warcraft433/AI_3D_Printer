@@ -95,7 +95,7 @@ public class GenerationController {
         Path dest = Paths.get(mediaDir, filename);
 
         boolean forceDemo = Boolean.TRUE.equals(body.get("force_demo")) || "true".equalsIgnoreCase(String.valueOf(body.get("force_demo")));
-        if (forceDemo) {
+        if (forceDemo && !aiBridgeService.isCpuGeneration()) {
             try {
                 Files.createDirectories(dest.getParent());
                 String sampleObj = """
@@ -349,7 +349,7 @@ public class GenerationController {
         boolean text = Boolean.TRUE.equals(health.get("text_pipeline_loaded"));
         boolean image = Boolean.TRUE.equals(health.get("image_pipeline_loaded"));
         return ResponseEntity.ok(Map.of(
-            "shape_available", text || image,
+            "shape_available", text || image || aiBridgeService.isCpuGeneration(),
             "text_pipeline_loaded", text,
             "image_pipeline_loaded", image,
             "ai_service_online", health.containsKey("service"),
@@ -357,7 +357,9 @@ public class GenerationController {
             "fallback_mode", !text && !image,
             "storage_mode", storageService.getStorageType(),
             "cloud_storage_active", storageService.isCloudActive(),
-            "limitation_note", text && image ? "" : "Shap-E pipelines load on demand. Check the generation method for each result."
+            "limitation_note", aiBridgeService.isCpuGeneration()
+                    ? "CPU generation supports parametric shapes and image silhouette extrusion."
+                    : text && image ? "" : "Shap-E pipelines load on demand. Check the generation method for each result."
         ));
     }
 }

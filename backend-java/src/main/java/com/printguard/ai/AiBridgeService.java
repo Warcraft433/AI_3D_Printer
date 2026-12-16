@@ -35,6 +35,9 @@ public class AiBridgeService {
     private final RestClient aiClient;
     private final String aiServiceUrl;
 
+    @Value("${printguard.cpu-generation:false}")
+    private boolean cpuGeneration;
+
     public AiBridgeService(
             @Value("${printguard.ai-service-url:http://127.0.0.1:8001}") String aiServiceUrl,
             @Value("${printguard.ai-service-api-key:}") String aiApiKey) {
@@ -58,6 +61,10 @@ public class AiBridgeService {
         return aiServiceUrl;
     }
 
+    public boolean isCpuGeneration() {
+        return cpuGeneration;
+    }
+
     /**
      * Sends frame bytes to FastAPI YOLOv8 defect detection endpoint.
      */
@@ -65,6 +72,8 @@ public class AiBridgeService {
     @Retry(name = "aiService", fallbackMethod = "detectFrameFallback")
     @RateLimiter(name = "aiService", fallbackMethod = "detectFrameRateLimiterFallback")
     public Map<String, Object> detectFrame(byte[] frameBytes) {
+        if (cpuGeneration) return Map.of("detections", List.of(), "fallback", true,
+                "message", "Webcam defect inference requires the Python AI service.");
         try {
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
             body.add("file", new ByteArrayResource(frameBytes) {
@@ -113,6 +122,7 @@ public class AiBridgeService {
     @Retry(name = "aiService", fallbackMethod = "generateGeometryFallback")
     @RateLimiter(name = "aiService", fallbackMethod = "generateGeometryRateLimiterFallback")
     public Map<String, Object> generateGeometry(String prompt, Path dest) {
+        if (cpuGeneration) return CpuModelGenerator.text(prompt, dest, dest.toString().endsWith(".stl") ? "stl" : "obj");
         try {
             @SuppressWarnings("unchecked")
             Map<String, Object> response = aiClient.post()
@@ -165,6 +175,7 @@ public class AiBridgeService {
             Double guidanceScale,
             Integer inferenceSteps,
             String format) {
+        if (cpuGeneration) return CpuModelGenerator.text(prompt, dest, format);
         try {
             Map<String, Object> reqBody = new HashMap<>();
             reqBody.put("prompt", prompt != null ? prompt : "");
@@ -249,6 +260,7 @@ public class AiBridgeService {
             Double guidanceScale,
             Integer inferenceSteps,
             String format) {
+        if (cpuGeneration) return CpuModelGenerator.image(image, dest, format);
         try {
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
             byte[] bytes = (image != null && !image.isEmpty()) ? image.getBytes() : new byte[0];
@@ -384,6 +396,7 @@ public class AiBridgeService {
      */
     @CircuitBreaker(name = "aiService", fallbackMethod = "checkHealthFallback")
     public Map<String, Object> checkHealth() {
+        if (cpuGeneration) return Map.of("status", "UP", "cpu_generation", true, "inference_ready", false);
         @SuppressWarnings("unchecked")
         Map<String, Object> response = aiClient.get()
                 .uri("/health")

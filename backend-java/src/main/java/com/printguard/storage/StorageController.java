@@ -27,6 +27,10 @@ public class StorageController {
     public ResponseEntity<StorageHealthResponse> getStatus() {
         securityUtils.requireCurrentUser();
 
+        if (storageService.isDatabaseStorage()) {
+            return ResponseEntity.ok(new StorageHealthResponse("postgres", "neon", true, true, "none", true, "connected_private"));
+        }
+
         boolean cloud = storageService.isCloudActive();
         Boolean priv = supabaseStorageService.isVerifiedPrivate();
         String status = cloud

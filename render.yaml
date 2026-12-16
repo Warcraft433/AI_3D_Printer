@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: printguard-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./docker/backend-java.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod,render
+      - key: JAVA_TOOL_OPTIONS
+        value: -Xms40m -Xmx112m -Xss384k -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=24m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError
+      - key: MEDIA_DIR
+        value: /tmp/printguard-media
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: PRINTGUARD_JWT_SECRET
+        generateValue: true
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
