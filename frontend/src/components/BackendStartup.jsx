@@ -6,10 +6,11 @@ export default function BackendStartup() {
 
     useEffect(() => {
         const abort = new AbortController()
+        const deadline = Date.now() + 5 * 60_000
         let nextAttempt
-        const notice = window.setTimeout(() => setStatus('PrintGuard is starting. This can take a minute after inactivity.'), 1500)
+        const notice = window.setTimeout(() => setStatus('PrintGuard is starting. The first visit after inactivity can take a few minutes.'), 1500)
 
-        async function check(remaining) {
+        async function check() {
             try {
                 const response = await api.get('/health', { timeout: 8000, signal: abort.signal })
                 if (response.data?.status !== 'UP') throw new Error('Backend starting')
@@ -17,12 +18,12 @@ export default function BackendStartup() {
                 setStatus('')
             } catch {
                 if (abort.signal.aborted) return
-                if (remaining > 1) nextAttempt = window.setTimeout(() => check(remaining - 1), 3000)
+                if (Date.now() < deadline) nextAttempt = window.setTimeout(check, 3000)
                 else setStatus('PrintGuard is taking longer to start. Reload the page to try again.')
             }
         }
 
-        check(10)
+        check()
         return () => {
             abort.abort()
             window.clearTimeout(notice)
