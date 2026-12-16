@@ -265,6 +265,9 @@ public class SlicerService {
             if (!slicerConfig.isBlank()) {
                 command.add("--load");
                 command.add(slicerConfig);
+            } else if (boundedSlicing) {
+                command.add("--perimeter-generator");
+                command.add("classic");
             }
             command.add("--export-gcode");
             command.add("--output");

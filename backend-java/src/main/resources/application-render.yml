@@ -24,3 +24,4 @@ printguard:
   cpu-generation: true
   bounded-slicing: true
   private-media: true
+  slicer-timeout-seconds: ${SLICER_TIMEOUT_SECONDS:180}
