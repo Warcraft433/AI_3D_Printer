@@ -13,7 +13,6 @@ import {
     CheckCircle2,
     Clock,
     AlertCircle,
-    Eye,
     X,
     Cpu,
     ArrowRight
@@ -58,7 +57,7 @@ function ObjPreview({ url, displayMode }) {
                 child.geometry.computeVertexNormals()
             }
             child.material = new THREE.MeshStandardMaterial({
-                color: '#8b5cf6',
+                color: '#ff813f',
                 wireframe: displayMode === 'wireframe',
                 roughness: 0.35,
                 metalness: 0.2,
@@ -88,7 +87,7 @@ function StlPreview({ url, displayMode }) {
     const mesh = useMemo(() => {
         geom.computeVertexNormals()
         const mat = new THREE.MeshStandardMaterial({
-            color: '#8b5cf6',
+            color: '#ff813f',
             wireframe: displayMode === 'wireframe',
             roughness: 0.35,
             metalness: 0.2,
@@ -172,10 +171,12 @@ export default function GenerateModel() {
 
     // Viewport Display State
     const [displayMode, setDisplayMode] = useState('solid') // 'solid' | 'wireframe'
-    const [autoRotate, setAutoRotate] = useState(true)
+    const [autoRotate, setAutoRotate] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     const [outputFormat, setOutputFormat] = useState('stl')
     const [imageTitle, setImageTitle] = useState('')
     const [isDragging, setIsDragging] = useState(false)
+    const [startingSlice, setStartingSlice] = useState(false)
+    const [sliceError, setSliceError] = useState('')
     const [slicingJobId, setSlicingJobId] = useState(null)
     const [isSlicingModalOpen, setIsSlicingModalOpen] = useState(false)
 
@@ -209,6 +210,7 @@ export default function GenerateModel() {
 
     // Handlers
     const handleGenerate = () => {
+        setSliceError('')
         if (isRunning) return
         if (isImageMode) {
             if (!imageFile) return
@@ -229,30 +231,33 @@ export default function GenerateModel() {
     }
 
     const handleReset = () => {
+        setSliceError('')
         if (isImageMode) {
             resetImage()
+            setFileError('')
             setImageTitle('')
         } else {
             resetText(false)
         }
     }
 
-    const handleDrop = (e) => {
-        e.preventDefault()
-        setIsDragging(false)
-        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-            const file = e.dataTransfer.files[0]
-            setImageFile(file)
-            if (!imageTitle) setImageTitle(file.name.replace(/\.[^/.]+$/, ''))
+    const [fileError, setFileError] = useState('')
+    const chooseFile = file => {
+        if (!file || isRunning) return
+        if (hostedCpu && (!file.size || file.size > 2_000_000 ||
+            (file.type && !['image/png', 'image/jpeg'].includes(file.type)))) {
+            setFileError('Choose a PNG or JPEG image up to 2 MB.')
+            return
         }
+        setFileError('')
+        setImageFile(file)
+        if (!imageTitle) setImageTitle(file.name.replace(/\.[^/.]+$/, ''))
     }
 
-    const handleFileInput = (e) => {
-        if (e.target.files && e.target.files[0]) {
-            const file = e.target.files[0]
-            setImageFile(file)
-            if (!imageTitle) setImageTitle(file.name.replace(/\.[^/.]+$/, ''))
-        }
+    const handleDrop = event => {
+        event.preventDefault()
+        setIsDragging(false)
+        chooseFile(event.dataTransfer.files[0])
     }
 
     const handleResetCamera = () => controlsRef.current?.reset()
@@ -262,41 +267,40 @@ export default function GenerateModel() {
         const a = document.createElement('a')
         a.href = modelUrl
         const filename = (activeDisplayTask?.prompt || 'generated_model').replace(/[^a-zA-Z0-9_-]/g, '_')
-        a.download = `${filename}.${outputFormat}`
+        a.download = filename + (isStl ? '.stl' : '.obj')
         document.body.appendChild(a)
         a.click()
         document.body.removeChild(a)
     }
 
     const handleSliceAndPrint = async () => {
-        if (!activeDisplayTask?.id) return
+        if (!activeDisplayTask?.id || startingSlice) return
+        setStartingSlice(true)
+        setSliceError('')
         try {
             const endpoint = hostedCpu ? '/print-jobs/async/' : '/print-jobs/'
             const res = await api.post(endpoint, { model: activeDisplayTask.id })
             setSlicingJobId(res.data.id)
             setIsSlicingModalOpen(true)
         } catch (err) {
-            alert('Failed to trigger slicer: ' + (err.response?.data?.error || err.message))
+            setSliceError('Could not start slicing. ' + (err.response?.data?.error || err.message))
+        } finally {
+            setStartingSlice(false)
         }
     }
 
     return (
-        <div className="lg:h-[calc(100vh-5.5rem)] flex flex-col lg:flex-row overflow-hidden bg-[#0a0c10] border border-border/50 rounded-2xl shadow-2xl">
+        <div className="lg:h-[calc(100dvh-7rem)] lg:min-h-[560px] flex flex-col lg:flex-row overflow-hidden bg-surface border border-border/50 rounded-2xl shadow-2xl">
             {/* ══════════════════════════════════════════════════════════════════
                 LEFT PANEL: SIMPLE CONTROLS & INPUTS
             ══════════════════════════════════════════════════════════════════ */}
-            <div className="w-full lg:w-[440px] flex-shrink-0 bg-[#0e111a] border-r border-border/60 flex flex-col lg:h-full overflow-y-auto">
+            <div className="w-full lg:w-[41%] lg:max-w-[440px] flex-shrink-0 bg-card border-r border-border/60 flex flex-col lg:h-full overflow-y-auto">
                 {/* Header & Mode Switcher */}
-                <div className="p-5 border-b border-border/50 bg-[#0e111a]/95 sticky top-0 z-10 backdrop-blur-md">
+                <div className="p-4 xl:p-5 border-b border-border/50 bg-card/95 sticky top-0 z-10 backdrop-blur-md">
                     <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-primary to-violet-500 flex items-center justify-center shadow-glow">
-                                <Sparkles size={18} className="text-white" />
-                            </div>
-                            <div>
-                                <h1 className="text-base font-bold text-white tracking-wide">3D Creation Studio</h1>
-                                <p className="text-xs text-muted">{hostedCpu ? 'CPU procedural generation' : 'OpenAI Shap-E Neural Diffusion'}</p>
-                            </div>
+                        <div>
+                            <h2 className="font-semibold">Model setup</h2>
+                            <p className="text-xs text-muted">{hostedCpu ? 'Procedural · CPU' : 'OpenAI Shap-E'}</p>
                         </div>
 
                         {/* Reset Button */}
@@ -314,11 +318,11 @@ export default function GenerateModel() {
                     {/* Mode Switcher Tabs */}
                     <div className="grid grid-cols-2 p-1 bg-surface/80 border border-border/70 rounded-xl">
                         <button
-                            onClick={() => setMode('text')}
+                            aria-pressed={!isImageMode} onClick={() => setMode('text')}
                             disabled={isRunning}
                             className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition-all ${
                                 !isImageMode
-                                    ? 'bg-gradient-to-r from-primary to-violet-600 text-white shadow-glow'
+                                    ? 'bg-primary hover:bg-accent text-surface'
                                     : 'text-muted hover:text-white hover:bg-white/5'
                             }`}
                         >
@@ -326,11 +330,11 @@ export default function GenerateModel() {
                             <span>Text to 3D</span>
                         </button>
                         <button
-                            onClick={() => setMode('image')}
+                            aria-pressed={isImageMode} onClick={() => setMode('image')}
                             disabled={isRunning}
                             className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold transition-all ${
                                 isImageMode
-                                    ? 'bg-gradient-to-r from-sky-500 to-indigo-600 text-white shadow-glow'
+                                    ? 'bg-primary hover:bg-accent text-surface'
                                     : 'text-muted hover:text-white hover:bg-white/5'
                             }`}
                         >
@@ -341,19 +345,19 @@ export default function GenerateModel() {
                 </div>
 
                 {/* Main Controls Area */}
-                <div className="p-5 space-y-5 flex-1">
+                <div className="p-4 xl:p-5 space-y-5 flex-1">
                     {/* TEXT-TO-3D SECTION */}
                     {!isImageMode && (
                         <div className="space-y-4">
                             <div>
                                 <label className="label flex items-center justify-between" htmlFor="prompt-input">
                                     <span>Describe your 3D model</span>
-                                    <span className="text-[11px] text-muted font-normal">Natural Language</span>
+
                                 </label>
                                 <textarea
                                     id="prompt-input"
-                                    className="input min-h-[95px] resize-none text-sm leading-relaxed"
-                                    placeholder="e.g. Modern ceramic espresso coffee cup with geometric handle..."
+                                    className="input min-h-[95px] resize-y text-sm leading-relaxed"
+                                    placeholder={hostedCpu ? 'Try a 35 mm gear' : 'Describe the shape and details of your model'}
                                     value={textPrompt}
                                     onChange={(e) => setTextPrompt(e.target.value)}
                                     disabled={isRunning}
@@ -362,8 +366,8 @@ export default function GenerateModel() {
 
                             {/* Inspiration Chips */}
                             <div>
-                                <p className="text-[11px] font-semibold text-muted uppercase tracking-wider mb-2">
-                                    Quick Inspiration Ideas
+                                <p className="text-xs font-semibold text-muted uppercase tracking-wider mb-2">
+                                    Try a preset
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
                                     {(hostedCpu ? CPU_PROMPTS : INSPIRATION_CHIPS).map((chip) => (
@@ -390,12 +394,16 @@ export default function GenerateModel() {
                                 <input
                                     ref={fileInputRef}
                                     type="file"
-                                    accept="image/*"
+                                    accept={hostedCpu ? 'image/png,image/jpeg' : 'image/*'}
                                     className="hidden"
-                                    onChange={handleFileInput}
+                                    onChange={event => {
+                                        chooseFile(event.target.files[0])
+                                        event.target.value = ''
+                                    }}
                                     disabled={isRunning}
                                 />
 
+                                {fileError && <p role="alert" className="text-danger text-sm mb-2">{fileError}</p>}
                                 {imagePreview ? (
                                     <div className="relative rounded-xl border border-border/80 overflow-hidden bg-surface p-3 flex items-center gap-3">
                                         <img
@@ -414,7 +422,7 @@ export default function GenerateModel() {
                                         <button
                                             type="button"
                                             disabled={isRunning}
-                                            onClick={() => setImageFile(null)}
+                                            aria-label="Remove image" onClick={() => setImageFile(null)}
                                             className="p-1.5 rounded-lg text-muted hover:text-white hover:bg-white/10 transition-colors"
                                         >
                                             <X size={16} />
@@ -422,6 +430,14 @@ export default function GenerateModel() {
                                     </div>
                                 ) : (
                                     <div
+                                        role="button" tabIndex={isRunning ? -1 : 0}
+                                        aria-disabled={isRunning}
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault()
+                                                fileInputRef.current?.click()
+                                            }
+                                        }}
                                         onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
                                         onDragLeave={() => setIsDragging(false)}
                                         onDrop={handleDrop}
@@ -435,8 +451,8 @@ export default function GenerateModel() {
                                         <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary mx-auto flex items-center justify-center mb-3">
                                             <Upload size={22} />
                                         </div>
-                                        <p className="text-sm font-medium text-white">Click or drag image here</p>
-                                        <p className="text-xs text-muted mt-1">PNG, JPG, or WEBP (Transparent or solid bg)</p>
+                                        <p className="text-sm font-medium text-white">Choose an image or drop it here</p>
+                                        <p className="text-xs text-muted mt-1">{hostedCpu ? 'PNG or JPEG · 2 MB maximum' : 'PNG, JPG or WebP'}</p>
                                     </div>
                                 )}
                             </div>
@@ -461,7 +477,7 @@ export default function GenerateModel() {
                     {/* QUALITY & STEPS PRESETS */}
                     {hostedCpu ? (
                         <p className="text-xs text-muted">{isImageMode
-                            ? 'Upload a high-contrast PNG or JPEG under 2 MB to extrude its silhouette.'
+                            ? 'Choose a high-contrast silhouette. The outline will be extruded into a solid shape.'
                             : 'Use box, cylinder, ring, or gear. Optionally add a size between 5 and 80 mm.'}</p>
                     ) : <div className="space-y-2 pt-1 border-t border-border/40">
                         <label className="label flex items-center justify-between">
@@ -481,12 +497,12 @@ export default function GenerateModel() {
                                         onClick={() => isImageMode ? setImageSteps(preset.id) : setTextSteps(preset.id)}
                                         className={`p-2.5 rounded-xl border text-left transition-all ${
                                             isSelected
-                                                ? 'bg-primary/20 border-primary text-white shadow-glow'
+                                                ? 'bg-primary/20 border-primary text-white'
                                                 : 'bg-surface/60 border-border/60 text-muted hover:border-border hover:text-white'
                                         }`}
                                     >
                                         <p className="text-xs font-semibold">{preset.label}</p>
-                                        <p className="text-[10px] text-muted mt-0.5">{preset.desc}</p>
+                                        <p className="text-xs text-muted mt-0.5">{preset.desc}</p>
                                     </button>
                                 )
                             })}
@@ -500,10 +516,10 @@ export default function GenerateModel() {
                             <button
                                 type="button"
                                 disabled={isRunning}
-                                onClick={() => setOutputFormat('stl')}
+                                aria-pressed={outputFormat === 'stl'} onClick={() => setOutputFormat('stl')}
                                 className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
                                     outputFormat === 'stl'
-                                        ? 'bg-primary text-white shadow-sm'
+                                        ? 'bg-primary text-surface shadow-sm'
                                         : 'text-muted hover:text-white'
                                 }`}
                             >
@@ -512,10 +528,10 @@ export default function GenerateModel() {
                             <button
                                 type="button"
                                 disabled={isRunning}
-                                onClick={() => setOutputFormat('obj')}
+                                aria-pressed={outputFormat === 'obj'} onClick={() => setOutputFormat('obj')}
                                 className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
                                     outputFormat === 'obj'
-                                        ? 'bg-primary text-white shadow-sm'
+                                        ? 'bg-primary text-surface shadow-sm'
                                         : 'text-muted hover:text-white'
                                 }`}
                             >
@@ -530,7 +546,7 @@ export default function GenerateModel() {
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-semibold text-primary flex items-center gap-2">
                                     <Cpu size={14} className="animate-spin" />
-                                    Synthesizing 3D Model...
+                                    Generating model…
                                 </span>
                                 <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/20 text-white font-mono text-xs font-bold border border-primary/40">
                                     <Clock size={12} />
@@ -538,10 +554,10 @@ export default function GenerateModel() {
                                     {String(currentElapsed % 60).padStart(2, '0')}s
                                 </span>
                             </div>
-                            <p className="text-[11px] text-muted">
+                            <p className="text-xs text-muted">
                                 {isImageMode
-                                    ? 'Sampling visual latent diffusion on GPU (RTX 2050 fp16)...'
-                                    : 'Sampling text prompt embedding and extracting 3D mesh...'}
+                                    ? 'Building a mesh from your image…'
+                                    : 'Building a mesh from your description…'}
                             </p>
                         </div>
                     )}
@@ -555,29 +571,29 @@ export default function GenerateModel() {
                         </p>
                     )}
                     {currentError && (
-                        <div className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
+                        <div role="alert" className="p-3 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs flex items-start gap-2">
                             <AlertCircle size={15} className="mt-0.5 shrink-0" />
                             <div className="flex-1">
                                 <p className="font-semibold">Generation Failed</p>
-                                <p className="text-[11px] opacity-90 mt-0.5">{currentError}</p>
+                                <p className="text-xs opacity-90 mt-0.5">{currentError}</p>
                             </div>
                         </div>
                     )}
 
                     {/* SUCCESS BANNER */}
                     {!isRunning && activeDisplayTask && activeDisplayTask.status === 'ready' && (
-                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center justify-between">
+                        <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center justify-between">
                             <div className="flex items-center gap-2">
                                 <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
                                 <div>
                                     <p className="font-semibold text-white">3D Model Ready!</p>
-                                    <p className="text-[11px] text-muted">
+                                    <p className="text-xs text-muted">
                                         Rendered in {activeDisplayTask.generation_time ? `${activeDisplayTask.generation_time.toFixed(1)}s` : `${currentElapsed}s`}
                                     </p>
                                 </div>
                             </div>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold uppercase">
-                                {outputFormat}
+                            <span className="text-xs font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold uppercase">
+                                {isStl ? 'STL' : 'OBJ'}
                             </span>
                         </div>
                     )}
@@ -587,9 +603,7 @@ export default function GenerateModel() {
                         type="button"
                         onClick={handleGenerate}
                         disabled={isRunning || (!isImageMode && !textPrompt?.trim()) || (isImageMode && !imageFile)}
-                        className={`btn-primary w-full py-3 justify-center text-sm font-semibold tracking-wide shadow-lg transition-all ${
-                            isRunning ? 'opacity-70 cursor-not-allowed' : 'hover:shadow-glow'
-                        }`}
+                        className="btn-primary w-full py-3"
                     >
                         {isRunning ? (
                             <span className="flex items-center gap-2">
@@ -609,17 +623,17 @@ export default function GenerateModel() {
             {/* ══════════════════════════════════════════════════════════════════
                 RIGHT PANEL: INTERACTIVE 3D WEBGL VIEWPORT
             ══════════════════════════════════════════════════════════════════ */}
-            <div className="flex-1 min-w-0 flex flex-col min-h-[26rem] lg:min-h-0 bg-[#07090e] overflow-hidden">
+            <div className="flex-1 min-w-0 flex flex-col min-h-[32rem] lg:min-h-0 bg-[#07090e] overflow-hidden">
                 {/* Viewport Top Bar */}
                 <div className="shrink-0 m-4 mb-0 flex flex-wrap items-center justify-between gap-2">
                     {/* View mode toggle */}
                     <div className="pointer-events-auto flex items-center gap-1.5 p-1 bg-card/90 border border-border/80 rounded-xl backdrop-blur-md shadow-lg">
                         <button
                             type="button"
-                            onClick={() => setDisplayMode('solid')}
+                            aria-pressed={displayMode === 'solid'} onClick={() => setDisplayMode('solid')}
                             className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all ${
                                 displayMode === 'solid'
-                                    ? 'bg-primary text-white shadow-glow'
+                                    ? 'bg-primary text-surface'
                                     : 'text-muted hover:text-white hover:bg-white/5'
                             }`}
                         >
@@ -628,10 +642,10 @@ export default function GenerateModel() {
                         </button>
                         <button
                             type="button"
-                            onClick={() => setDisplayMode('wireframe')}
+                            aria-pressed={displayMode === 'wireframe'} onClick={() => setDisplayMode('wireframe')}
                             className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all ${
                                 displayMode === 'wireframe'
-                                    ? 'bg-primary text-white shadow-glow'
+                                    ? 'bg-primary text-surface'
                                     : 'text-muted hover:text-white hover:bg-white/5'
                             }`}
                         >
@@ -644,10 +658,10 @@ export default function GenerateModel() {
                     <div className="pointer-events-auto flex items-center gap-2">
                         <button
                             type="button"
-                            onClick={() => setAutoRotate(!autoRotate)}
+                            aria-pressed={autoRotate} onClick={() => setAutoRotate(!autoRotate)}
                             className={`px-3 py-1.5 rounded-xl border text-xs font-medium backdrop-blur-md transition-all ${
                                 autoRotate
-                                    ? 'bg-primary/20 border-primary text-white shadow-glow'
+                                    ? 'bg-primary/20 border-primary text-white'
                                     : 'bg-card/90 border-border/80 text-muted hover:text-white'
                             }`}
                         >
@@ -665,8 +679,9 @@ export default function GenerateModel() {
                 </div>
 
                 {/* WebGL Canvas */}
-                <div className="relative flex-1 min-h-0 w-full">
+                <div className="relative flex-1 min-h-64 lg:min-h-0 w-full">
                     <Canvas
+                        frameloop={autoRotate && modelUrl ? 'always' : 'demand'}
                         style={{ position: 'absolute', inset: 0 }}
                         camera={{ position: [0, 2.5, 4.5], fov: 45 }}
                         gl={{ antialias: true, alpha: true }}
@@ -712,11 +727,11 @@ export default function GenerateModel() {
                             <div className="w-16 h-16 rounded-2xl bg-surface/80 border border-border/70 flex items-center justify-center text-muted mb-4 shadow-xl">
                                 <Box size={28} className="text-primary/70" />
                             </div>
-                            <h3 className="text-base font-semibold text-white">Interactive 3D Viewport</h3>
+                            <h3 className="text-base font-semibold text-white">Model preview</h3>
                             <p className="text-xs text-muted max-w-sm mt-1">
                                 {isImageMode
-                                    ? 'Upload a photo and click Generate to synthesize a printable 3D mesh.'
-                                    : 'Enter a description and click Generate to synthesize a printable 3D mesh.'}
+                                    ? 'Upload an image and generate a model to inspect it here.'
+                                    : 'Generate a model to rotate and inspect it here.'}
                             </p>
                         </div>
                     )}
@@ -725,6 +740,7 @@ export default function GenerateModel() {
                 {/* Bottom Viewport Action Bar (Ready Model Actions) */}
                 {modelUrl && (
                     <div className="shrink-0 m-4 mt-0 flex flex-wrap items-center justify-between gap-3 p-3 bg-card/95 border border-border/80 rounded-2xl backdrop-blur-md shadow-2xl">
+                        {sliceError && <p role="alert" className="w-full text-danger text-sm">{sliceError}</p>}
                         <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-lg bg-primary/20 text-primary flex items-center justify-center">
                                 <Printer size={16} />
@@ -733,7 +749,7 @@ export default function GenerateModel() {
                                 <p className="text-xs font-bold text-white truncate max-w-[200px]">
                                     {activeDisplayTask?.prompt || 'Generated 3D Model'}
                                 </p>
-                                <p className="text-[11px] text-muted">Bed Aligned (Z=0.0) • Ready for Slicing</p>
+                                <p className="text-xs text-muted">Bed Aligned (Z=0.0) • Ready for Slicing</p>
                             </div>
                         </div>
 
@@ -744,16 +760,16 @@ export default function GenerateModel() {
                                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface hover:bg-white/10 border border-border/70 text-xs font-semibold text-white transition-all"
                             >
                                 <Download size={14} />
-                                <span>Download {outputFormat.toUpperCase()}</span>
+                                <span>Download {isStl ? 'STL' : 'OBJ'}</span>
                             </button>
 
                             <button
                                 type="button"
-                                onClick={handleSliceAndPrint}
-                                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-primary hover:shadow-glow text-xs font-bold text-white transition-all shadow-md"
+                                disabled={startingSlice} onClick={handleSliceAndPrint}
+                                className="flex items-center gap-1.5 px-4 py-2 rounded-xl progress-fill text-xs font-bold text-white transition-all shadow-md"
                             >
                                 <Printer size={14} />
-                                <span>Slice & Send to 3D Printer</span>
+                                <span>{startingSlice ? 'Starting…' : 'Slice model'}</span>
                                 <ArrowRight size={13} />
                             </button>
                         </div>

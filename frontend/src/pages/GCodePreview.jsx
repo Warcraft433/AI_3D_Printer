@@ -83,18 +83,18 @@ export default function GCodePreview() {
     const gcodeUrl = jobDetails?.gcode_url ? getAuthenticatedUrl(jobDetails.gcode_url) : getAuthenticatedUrl(`/api/print-jobs/${jobId}/download-gcode/`);
 
     return (
-        <div className="flex flex-col h-[calc(100vh-5rem)] space-y-4 page-enter">
+        <div className="flex flex-col h-[calc(100dvh-7rem)] min-h-[680px] space-y-4 page-enter">
             {/* Header & Breadcrumb */}
             <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-xs text-muted">
+                <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
                         <Link to="/" className="hover:text-white transition-colors">Dashboard</Link>
                         <ChevronRight size={12} />
                         <Link to="/print-queue" className="hover:text-white transition-colors">Print Queue</Link>
                         <ChevronRight size={12} />
-                        <span className="text-cyan-400 font-medium">G-Code Preview</span>
+                        <span className="text-primary font-medium">G-Code Preview</span>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                         <button
                             onClick={() => navigate(-1)}
                             className="p-1.5 rounded-lg bg-surface hover:bg-white/10 text-muted hover:text-white transition-colors"
@@ -102,28 +102,28 @@ export default function GCodePreview() {
                         >
                             <ArrowLeft size={16} />
                         </button>
-                        <h1 className="text-xl font-bold text-white flex items-center gap-2 truncate">
+                        <h2 className="text-xl font-bold text-white flex items-center gap-2 truncate">
                             <span>{title}</span>
-                            <span className="text-xs font-mono font-normal px-2.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                            <span className="text-xs font-mono font-normal px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
                                 Job #{jobId}
                             </span>
-                        </h1>
+                        </h2>
                     </div>
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                     <a
                         href={gcodeUrl}
                         download
-                        className="btn-ghost text-xs text-cyan-400 border border-cyan-500/20 hover:bg-cyan-500/10 px-3 py-2 rounded-xl flex items-center gap-1.5 transition-colors"
+                        className="btn-ghost text-xs text-primary border border-primary/20 hover:bg-primary/10 px-3 py-2 rounded-xl flex items-center gap-1.5 transition-colors"
                     >
                         <Download size={15} />
                         <span>Download G-Code</span>
                     </a>
                     <Link
                         to="/print-queue"
-                        className="btn-primary text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-glow"
+                        className="btn-primary text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5"
                     >
                         <Printer size={15} />
                         <span>Print Queue</span>
@@ -132,14 +132,14 @@ export default function GCodePreview() {
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-1 min-h-0 bg-slate-950 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden relative flex flex-col">
+            <div className="flex-1 min-h-0 bg-surface rounded-2xl border border-border shadow-2xl overflow-hidden relative flex flex-col">
                 {loading && (
                     <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-8">
                         <div className="relative">
-                            <Loader2 size={52} className="animate-spin text-cyan-400" />
-                            <FileCode size={24} className="absolute inset-0 m-auto text-cyan-200" />
+                            <Loader2 size={52} className="animate-spin text-primary" />
+                            <FileCode size={24} className="absolute inset-0 m-auto text-accent" />
                         </div>
-                        <div className="space-y-1">
+                        <div className="space-y-1 min-w-0">
                             <h3 className="text-lg font-semibold text-slate-200">Analyzing Sliced Toolpaths</h3>
                             <p className="text-xs text-slate-400 max-w-md">
                                 Extracting layer boundaries, extrusion profiles, travel moves, and slicing statistics...
@@ -155,7 +155,7 @@ export default function GCodePreview() {
                         </div>
                         <h3 className="text-lg font-bold text-red-400 mb-2">G-Code Preview Failed</h3>
                         <p className="text-sm text-slate-300 max-w-md mb-6">{error}</p>
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                             <button
                                 onClick={() => window.location.reload()}
                                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white border border-slate-700 transition-colors"
@@ -164,7 +164,7 @@ export default function GCodePreview() {
                             </button>
                             <Link
                                 to="/print-queue"
-                                className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-xs font-bold text-slate-950 transition-colors"
+                                className="px-4 py-2 rounded-xl bg-primary hover:bg-primary text-xs font-bold text-slate-950 transition-colors"
                             >
                                 Back to Queue
                             </Link>

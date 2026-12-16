@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState, useEffect, useCallback } from 'react'
 import { Printer, Clock, CheckCircle, XCircle, Pause, ArrowRight, Download, FileCode, Trash2, AlertTriangle, Layers } from 'lucide-react'
 import api, { openSocket, getAuthenticatedUrl } from '../services/api'
@@ -7,11 +8,11 @@ const PIPE_STEPS = ['Model', 'Slicing', 'G-Code', 'Printer']
 
 function PipelineStep({ label, active, done }) {
     return (
-        <div className="flex items-center gap-2">
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold border-2 transition-all ${done ? 'bg-success/20 border-success text-success' : active ? 'bg-primary/20 border-primary text-primary shadow-glow' : 'bg-surface border-border text-muted'}`}>
+        <div className="flex flex-col sm:flex-row items-center gap-2">
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold border-2 transition-all ${done ? 'bg-success/20 border-success text-success' : active ? 'bg-primary/20 border-primary text-primary' : 'bg-surface border-border text-muted'}`}>
                 {done ? <CheckCircle size={18} /> : label[0]}
             </div>
-            <span className={`text-sm font-medium ${done ? 'text-success' : active ? 'text-primary' : 'text-muted'}`}>{label}</span>
+            <span className={`text-xs font-medium ${done ? 'text-success' : active ? 'text-primary' : 'text-muted'}`}>{label}</span>
         </div>
     )
 }
@@ -130,13 +131,13 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
 
     return (
         <div className="glass-card space-y-4">
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                     <p className="text-white font-semibold truncate">{job.model_prompt || 'Print Job #' + job.id}</p>
                     <p className="text-muted text-xs mt-1">Added {new Date(job.created_at).toLocaleString()}</p>
                 </div>
                 <span className={`status-badge border flex-shrink-0 ${statusCfg[job.status] || statusCfg.queued}`}>
-                    {(job.status === 'printing' || job.status === 'slicing') && <span className="pulse-dot" />}{job.status}
+                    {(job.status === 'printing' || job.status === 'slicing') && <span className="pulse-dot" />}{job.status?.replaceAll('_', ' ')}
                 </span>
             </div>
 
@@ -147,7 +148,7 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
                         <div>
                             <span className="font-semibold text-amber-300">Slicer Advisory: </span>
                             <span className="text-amber-200/90">{job.error_detail.replace(/^\[Slicer (Warnings|Notice)\]\s*/, '')}</span>
-                            <span className="block text-[11px] text-muted mt-0.5">Slicing succeeded with valid G-code instructions ready for download.</span>
+                            <span className="block text-xs text-muted mt-0.5">Slicing succeeded with valid G-code instructions ready for download.</span>
                         </div>
                     </div>
                 ) : job.status === 'cancelled' ? (
@@ -166,7 +167,7 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
             )}
 
             {/* Pipeline */}
-            <div className="flex items-center gap-1 flex-wrap">
+            <div className="grid grid-cols-4 sm:flex sm:flex-wrap gap-1">
                 {PIPE_STEPS.map((s, i) => {
                     const activeIndex = job.status === 'printing' ? 3 : job.status === 'ready_to_print' ? 2 : job.status === 'slicing' ? 1 : 0;
                     const doneIndex = job.status === 'completed' ? 4 : activeIndex;
@@ -174,7 +175,7 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
                     return (
                         <div key={s} className="flex items-center gap-1">
                             <PipelineStep label={s} done={i < doneIndex} active={i === activeIndex} />
-                            {i < 3 && <ArrowRight size={14} className="text-muted mx-1" />}
+                            {i < 3 && <ArrowRight size={14} className="hidden sm:block text-muted mx-1" />}
                         </div>
                     )
                 })}
@@ -186,7 +187,7 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
                         <span>Progress</span><span>{job.progress}%</span>
                     </div>
                     <div className="bg-surface rounded-full h-2">
-                        <div className="bg-gradient-primary h-2 rounded-full transition-all" style={{ width: `${job.progress}%` }} />
+                        <div className="progress-fill h-2 rounded-full transition-all" style={{ width: `${job.progress}%` }} />
                     </div>
                     {job.estimated_time && (
                         <p className="text-xs text-muted mt-1 flex items-center gap-1"><Clock size={11} /> ~{Math.ceil(job.estimated_time / 60)} min remaining</p>
@@ -207,7 +208,7 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
             <PauseHistory jobId={job.id} />
 
             {/* Actions */}
-            <div className="flex items-center gap-2 pt-2">
+            <div className="flex flex-wrap items-center gap-2 pt-2">
                 {job.status === 'ready_to_print' && !job.printer_profile_verified && (
                     <span className="text-xs text-amber-400">Printer profile unverified. Check settings and re-slice before printing.</span>
                 )}
@@ -220,12 +221,12 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
                     <>
                         <button
                             onClick={() => onPreview && onPreview(job)}
-                            className="btn-ghost bg-surface text-xs text-cyan-400 border border-cyan-500/20 hover:bg-cyan-500/10 flex-[0.7] justify-center py-2 flex items-center gap-1 whitespace-nowrap"
+                            className="btn-ghost bg-surface text-xs text-primary border border-primary/20 hover:bg-primary/10 flex-auto justify-center py-2 flex items-center gap-1 whitespace-nowrap"
                             title="Interactive 3D G-code Toolpath Preview"
                         >
                             <Layers size={14} /> Preview
                         </button>
-                        <a href={getAuthenticatedUrl(job.gcode_url)} download className="btn-ghost bg-surface text-xs text-primary border border-primary/20 hover:bg-primary/10 flex-[0.7] justify-center py-2 flex items-center gap-1 whitespace-nowrap">
+                        <a href={getAuthenticatedUrl(job.gcode_url)} download className="btn-ghost bg-surface text-xs text-primary border border-primary/20 hover:bg-primary/10 flex-auto justify-center py-2 flex items-center gap-1 whitespace-nowrap">
                             <Download size={14} /> G-Code
                         </a>
                     </>
@@ -241,12 +242,14 @@ function JobCard({ initialJob, onCancel, onUpdate, onPreview }) {
 }
 
 export default function PrintQueue() {
+    const [error, setError] = useState(null)
     const [jobs, setJobs] = useState([])
     const [loading, setLoading] = useState(true)
     const [octoprintStatus, setOctoprintStatus] = useState(null) // null = checking, object = result
     const [previewJob, setPreviewJob] = useState(null)
 
     const fetchJobs = useCallback(() => {
+        setError(null)
         api.get('/print-jobs/')
             .then(r => {
                 const data = r.data
@@ -255,12 +258,11 @@ export default function PrintQueue() {
                 } else if (data && Array.isArray(data.results)) {
                     setJobs(data.results)
                 } else {
-                    setJobs([])
+                    setError("Unexpected response while loading jobs.")
                 }
             })
             .catch(err => {
-                console.error('Failed to fetch print jobs:', err)
-                setJobs([])
+                setError('Could not load print jobs.')
             })
             .finally(() => setLoading(false))
     }, [])
@@ -280,7 +282,9 @@ export default function PrintQueue() {
     }, [])
 
     const cancelJob = async (id) => {
-        await api.patch(`/print-jobs/${id}/`, { status: 'cancelled' })
+        try {
+            await api.patch(`/print-jobs/${id}/`, { status: 'cancelled' })
+        } catch { return setError('Could not cancel the job.') }
         fetchJobs()
     }
 
@@ -289,53 +293,40 @@ export default function PrintQueue() {
             await api.post('/print-jobs/clear-finished/')
             fetchJobs()
         } catch (err) {
-            console.error('Failed to clear jobs:', err)
+            setError('Could not clear finished jobs.')
         }
     }
 
     return (
         <div className="page-enter space-y-6">
-            {/* OctoPrint / Printer Hardware Banner */}
-            <div className="glass-card flex items-center gap-4 border-amber-500/20">
-                <div className={`p-3 rounded-xl bg-amber-500/10`}>
-                    <Printer size={24} className="text-amber-400" />
+            <div className="glass-card flex flex-wrap items-center gap-4">
+                <Printer size={22} className="text-primary" />
+                <div className="flex-1 min-w-[170px]">
+                    <h2 className="font-semibold">{!octoprintStatus ? 'Checking printer…' :
+                        octoprintStatus.print_state === 'Unreachable' ? 'Printer status unavailable' :
+                        octoprintStatus.printer_connected ?
+                            (octoprintStatus.simulated ? 'Virtual printer' : 'OctoPrint') + ' · ' + octoprintStatus.print_state :
+                            'No printer connected'}</h2>
+                    <p className="text-muted text-sm mt-1">Preview and download sliced G-code before printing.</p>
                 </div>
-                <div>
-                    <div className="flex items-center gap-2">
-                        <p className="text-white font-semibold">Physical 3D Printer Hardware</p>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            Integration in Progress (Coming Soon)
-                        </span>
-                    </div>
-                    <p className="text-muted text-sm mt-0.5">
-                        {octoprintStatus === null
-                            ? 'Checking status...'
-                            : octoprintStatus.printer_connected
-                                ? `${octoprintStatus.print_state}${octoprintStatus.simulated ? ' (Virtual Demo Server)' : ' (OctoPrint link)'}`
-                                : 'Hardware printing is coming soon. The current demonstration focuses on AI 3D modeling, slicing, and computer-vision quality inspection.'}
-                    </p>
-                </div>
-                <div className="ml-auto flex items-center gap-2">
-                    {jobs.some(j => ['completed', 'failed', 'cancelled'].includes(j.status)) && (
-                        <button
-                            onClick={clearJobs}
-                            className="btn-ghost text-xs text-danger hover:bg-danger/10 flex items-center gap-1.5 px-3"
-                        >
-                            <Trash2 size={14} /> Clear Finished
-                        </button>
-                    )}
-                    <span className="status-badge border bg-amber-500/10 text-amber-300 border-amber-500/25">Coming Soon</span>
-                </div>
+                <Link to="/printer-control" className="btn-ghost">Printer control</Link>
+                {jobs.some(j => ['completed', 'failed', 'cancelled'].includes(j.status)) && (
+                    <button onClick={clearJobs} className="btn-ghost text-danger"><Trash2 size={14} /> Clear finished</button>
+                )}
             </div>
+            {error && <div role="alert" className="glass-card flex flex-wrap items-center gap-3 text-danger">
+                {error}<button onClick={fetchJobs} className="btn-ghost">Refresh queue</button>
+            </div>}
 
             {/* Jobs */}
             {loading ? (
                 <div className="space-y-4">{[1, 2].map(i => <div key={i} className="h-40 rounded-xl bg-white/5 animate-pulse" />)}</div>
-            ) : jobs.length === 0 ? (
+            ) : error && !jobs.length ? null : jobs.length === 0 ? (
                 <div className="glass-card flex flex-col items-center justify-center py-20 text-muted">
                     <Printer size={48} className="mb-4 opacity-20" />
                     <p className="text-lg font-semibold text-white mb-1">Queue is empty</p>
-                    <p className="text-sm">Send a model to print from the Generate or History pages.</p>
+                    <p className="text-sm">Slice a model to add it to the queue.</p>
+                    <Link className="btn-primary mt-5" to="/history">Browse models</Link>
                 </div>
             ) : (
                 <div className="space-y-4">

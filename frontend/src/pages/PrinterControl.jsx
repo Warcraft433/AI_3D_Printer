@@ -50,38 +50,18 @@ export default function PrinterControl() {
 
     return (
         <div className="space-y-6 pb-12">
-            {/* Integration in Progress Banner */}
-            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <span className="px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-300 text-xs font-bold uppercase tracking-wider shrink-0">
-                        Integration in Progress (Coming Soon)
-                    </span>
-                    <p className="text-xs text-amber-200/90">
-                        Physical 3D printer hardware is labeled <strong>“Coming Soon”</strong>. A physical printer is not required for the current college project demonstration. The controls below are provided for protocol simulation and future printer integration.
-                    </p>
-                </div>
-            </div>
-
-            {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <div className="flex items-center gap-2 mb-1">
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            Hardware: Coming Soon
-                        </span>
-                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${isConnected ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-surface text-muted border border-border'}`}>
-                            {isConnected ? `DEMO / VIRTUAL LINK (${connectionType.toUpperCase()})` : 'INTEGRATION IN PROGRESS'}
-                        </span>
-                    </div>
-                    <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">3D Printer Direct Control</h1>
-                    <p className="text-sm text-muted">Direct USB Web Serial connection, Wi-Fi network link, and G-Code terminal interface</p>
+                    <h2 className="text-2xl font-semibold">Printer connection</h2>
+                    <p className="text-sm text-muted mt-1">{isConnected ? 'Connected via ' + connectionType :
+                        'Choose USB, network or a virtual printer. Physical printer integration is experimental.'}</p>
                 </div>
 
                 {/* Emergency Stop Button */}
                 {isConnected && (
                     <button
                         onClick={emergencyStop}
-                        className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white text-xs font-bold rounded-lg shadow-lg shadow-red-600/30 transition-all cursor-pointer"
+                        className="flex items-center gap-2 px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-bold rounded-lg shadow-lg transition-all cursor-pointer"
                     >
                         <AlertOctagon className="w-4 h-4" />
                         EMERGENCY STOP (M112)
@@ -90,29 +70,29 @@ export default function PrinterControl() {
             </div>
 
             {/* Connection Selector Card */}
-            <div className="bg-surface border border-border/60 rounded-2xl p-5 shadow-xl">
+            <div className="glass-card">
                 {/* Tabs */}
-                <div className="flex items-center gap-2 border-b border-border/40 pb-4 mb-4">
+                <div className="grid grid-cols-3 sm:flex items-center gap-2 border-b border-border/40 pb-4 mb-4">
                     <button
-                        onClick={() => setActiveTab('usb')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'usb' ? 'bg-primary text-white shadow-glow' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                        aria-pressed={activeTab === 'usb'} onClick={() => setActiveTab('usb')}
+                        className={`flex flex-col sm:flex-row items-center gap-2 px-2 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'usb' ? 'bg-primary text-surface' : 'text-muted hover:text-white hover:bg-white/5'}`}
                     >
                         <Usb className="w-4 h-4" />
-                        Direct USB (Web Serial)
+                        USB
                     </button>
                     <button
-                        onClick={() => setActiveTab('network')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'network' ? 'bg-primary text-white shadow-glow' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                        aria-pressed={activeTab === 'network'} onClick={() => setActiveTab('network')}
+                        className={`flex flex-col sm:flex-row items-center gap-2 px-2 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'network' ? 'bg-primary text-surface' : 'text-muted hover:text-white hover:bg-white/5'}`}
                     >
                         <Wifi className="w-4 h-4" />
-                        Network IP (Wi-Fi / Klipper)
+                        Network
                     </button>
                     <button
-                        onClick={() => setActiveTab('simulated')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'simulated' ? 'bg-primary text-white shadow-glow' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                        aria-pressed={activeTab === 'simulated'} onClick={() => setActiveTab('simulated')}
+                        className={`flex flex-col sm:flex-row items-center gap-2 px-2 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'simulated' ? 'bg-primary text-surface' : 'text-muted hover:text-white hover:bg-white/5'}`}
                     >
                         <Radio className="w-4 h-4" />
-                        Virtual 3D Printer
+                        Virtual
                     </button>
                 </div>
 
@@ -131,8 +111,8 @@ export default function PrinterControl() {
                             )}
                         </div>
 
-                        <div className="flex items-center gap-3">
-                            <select
+                        <div className="flex flex-wrap items-center gap-3">
+                            <select aria-label="Serial baud rate"
                                 value={baudRate}
                                 onChange={(e) => setBaudRate(e.target.value)}
                                 disabled={isConnected}
@@ -147,7 +127,7 @@ export default function PrinterControl() {
                                 <button
                                     onClick={() => connectUSB(baudRate)}
                                     disabled={isConnecting || !isWebSerialSupported}
-                                    className="flex items-center gap-2 px-5 py-2 bg-gradient-to-r from-primary to-indigo-600 hover:from-primary/90 hover:to-indigo-500 text-white text-xs font-semibold rounded-lg shadow-glow transition-all cursor-pointer disabled:opacity-50"
+                                    className="flex items-center gap-2 px-5 py-2 bg-primary hover:bg-accent text-surface text-xs font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-50"
                                 >
                                     <Usb className="w-4 h-4" />
                                     {isConnecting ? 'Connecting...' : 'Connect USB Printer'}
@@ -173,7 +153,7 @@ export default function PrinterControl() {
                                 <label className="block text-xs font-medium text-muted mb-1">Printer IP / URL</label>
                                 <input
                                     type="text"
-                                    value={networkUrlInput}
+                                    aria-label="Printer IP or URL" value={networkUrlInput}
                                     onChange={(e) => setNetworkUrlInput(e.target.value)}
                                     placeholder="http://192.168.1.100:5000 or http://klipper.local"
                                     className="w-full bg-surface/80 border border-border text-white text-xs rounded-lg px-3 py-2 outline-none focus:border-primary"
@@ -184,7 +164,7 @@ export default function PrinterControl() {
                         <button
                             onClick={() => connectNetwork(networkUrlInput, networkApiKeyInput)}
                             disabled={isConnecting}
-                            className="flex items-center gap-2 px-5 py-2 bg-gradient-to-r from-primary to-indigo-600 hover:from-primary/90 hover:to-indigo-500 text-white text-xs font-semibold rounded-lg shadow-glow transition-all cursor-pointer"
+                            className="flex items-center gap-2 px-5 py-2 bg-primary hover:bg-accent text-surface text-xs font-semibold rounded-lg transition-all cursor-pointer"
                         >
                             <Wifi className="w-4 h-4" />
                             {isConnecting ? 'Connecting...' : 'Connect Network Printer'}
@@ -202,7 +182,7 @@ export default function PrinterControl() {
 
                         <button
                             onClick={connectSimulated}
-                            className="flex items-center gap-2 px-5 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs font-semibold rounded-lg shadow transition-all cursor-pointer"
+                            className="flex items-center gap-2 px-5 py-2 bg-primary hover:bg-accent text-surface text-xs font-semibold rounded-lg shadow transition-all cursor-pointer"
                         >
                             <CheckCircle className="w-4 h-4" />
                             Start Simulation Mode
@@ -212,34 +192,34 @@ export default function PrinterControl() {
             </div>
 
             {/* Main Controls & Live Terminal Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
                 {/* Left Column: Temperature & Quick Movement */}
                 <div className="space-y-6">
                     {/* Live Temperature Cards */}
-                    <div className="bg-surface border border-border/60 rounded-2xl p-5 shadow-xl space-y-4">
-                        <div className="flex items-center justify-between pb-3 border-b border-border/40">
+                    <div className="glass-card space-y-4">
+                        <div className="flex flex-wrap gap-2 items-center justify-between pb-3 border-b border-border/40">
                             <div className="flex items-center gap-2">
                                 <Flame className="w-4 h-4 text-amber-400" />
                                 <h3 className="font-semibold text-white text-sm">Thermal Status</h3>
                             </div>
-                            <span className="text-[11px] text-muted">{isConnected ? 'Live M105 Polling' : 'Offline'}</span>
+                            <span className="text-xs text-muted">{isConnected ? 'Live M105 Polling' : 'Offline'}</span>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="bg-surface/60 border border-border/40 rounded-xl p-3">
-                                <span className="text-[11px] text-muted block mb-1">Hotend (Nozzle)</span>
+                                <span className="text-xs text-muted block mb-1">Hotend (Nozzle)</span>
                                 <div className="text-xl font-bold text-white">
                                     {temperatures.nozzle.toFixed(1)}°C
                                 </div>
-                                <span className="text-[10px] text-muted">Target: {temperatures.targetNozzle}°C</span>
+                                <span className="text-xs text-muted">Target: {temperatures.targetNozzle}°C</span>
                             </div>
 
                             <div className="bg-surface/60 border border-border/40 rounded-xl p-3">
-                                <span className="text-[11px] text-muted block mb-1">Heated Bed</span>
+                                <span className="text-xs text-muted block mb-1">Heated Bed</span>
                                 <div className="text-xl font-bold text-white">
                                     {temperatures.bed.toFixed(1)}°C
                                 </div>
-                                <span className="text-[10px] text-muted">Target: {temperatures.targetBed}°C</span>
+                                <span className="text-xs text-muted">Target: {temperatures.targetBed}°C</span>
                             </div>
                         </div>
 
@@ -261,8 +241,8 @@ export default function PrinterControl() {
                     </div>
 
                     {/* Jog / Movement Controls */}
-                    <div className="bg-surface border border-border/60 rounded-2xl p-5 shadow-xl space-y-4">
-                        <div className="flex items-center justify-between pb-3 border-b border-border/40">
+                    <div className="glass-card space-y-4">
+                        <div className="flex flex-wrap gap-2 items-center justify-between pb-3 border-b border-border/40">
                             <div className="flex items-center gap-2">
                                 <Home className="w-4 h-4 text-primary" />
                                 <h3 className="font-semibold text-white text-sm">Motion Controls</h3>
@@ -273,7 +253,7 @@ export default function PrinterControl() {
                                     <button
                                         key={step}
                                         onClick={() => setMoveStep(step)}
-                                        className={`px-2 py-0.5 text-[10px] rounded font-semibold transition-all cursor-pointer ${moveStep === step ? 'bg-primary text-white' : 'bg-surface/80 text-muted hover:text-white'}`}
+                                        className={`px-2 py-0.5 text-xs rounded font-semibold transition-all cursor-pointer ${moveStep === step ? 'bg-primary text-surface' : 'bg-surface/80 text-muted hover:text-white'}`}
                                     >
                                         {step}mm
                                     </button>
@@ -284,7 +264,7 @@ export default function PrinterControl() {
                         {/* XY D-Pad & Z Controls */}
                         <div className="flex items-center justify-around py-2">
                             {/* XY Pad */}
-                            <div className="grid grid-cols-3 gap-1.5 w-28">
+                            <div className="grid grid-cols-3 gap-1.5 w-36">
                                 <div />
                                 <button onClick={() => moveAxis('Y', moveStep)} className="p-2 bg-surface/80 hover:bg-primary/20 border border-border rounded text-xs font-bold text-white text-center cursor-pointer">+Y</button>
                                 <div />
@@ -312,9 +292,9 @@ export default function PrinterControl() {
                 </div>
 
                 {/* Right Column: Live G-Code Terminal & Telemetry Graph */}
-                <div className="lg:col-span-2 space-y-6">
+                <div className="xl:col-span-2 space-y-6">
                     {/* Live Temperature Telemetry Chart */}
-                    <div className="bg-surface border border-border/60 rounded-2xl p-5 shadow-xl">
+                    <div className="glass-card">
                         <h3 className="font-semibold text-white text-sm mb-3">Live Temperature Curve</h3>
                         <div className="h-44 w-full">
                             <ResponsiveContainer width="100%" height="100%">
@@ -330,20 +310,20 @@ export default function PrinterControl() {
                     </div>
 
                     {/* Interactive G-Code Terminal */}
-                    <div className="bg-surface border border-border/60 rounded-2xl p-5 shadow-xl flex flex-col h-[320px]">
-                        <div className="flex items-center justify-between pb-3 border-b border-border/40">
+                    <div className="glass-card flex flex-col h-[320px]">
+                        <div className="flex flex-wrap gap-2 items-center justify-between pb-3 border-b border-border/40">
                             <div className="flex items-center gap-2">
                                 <Terminal className="w-4 h-4 text-emerald-400" />
                                 <h3 className="font-semibold text-white text-sm">G-Code Serial Terminal</h3>
                             </div>
-                            <span className="text-[11px] text-muted">Baud: {baudRate}</span>
+                            <span className="text-xs text-muted">Baud: {baudRate}</span>
                         </div>
 
                         {/* Scrollable Terminal Box */}
                         <div className="flex-1 bg-slate-950 rounded-xl p-3 my-3 overflow-y-auto font-mono text-xs space-y-1 border border-white/5">
                             {terminalLogs.map((log, idx) => (
                                 <div key={idx} className="flex items-start gap-2">
-                                    <span className="text-slate-600 select-none">{log.time}</span>
+                                    <span className="text-muted select-none">{log.time}</span>
                                     <span className={
                                         log.type === 'tx' ? 'text-cyan-400 font-semibold' :
                                         log.type === 'rx' ? 'text-slate-300' :
@@ -359,7 +339,7 @@ export default function PrinterControl() {
 
                         {/* Send Command Form */}
                         <form onSubmit={handleSendCustomGCode} className="flex items-center gap-2">
-                            <input
+                            <input aria-label="G-code command"
                                 type="text"
                                 value={customGCode}
                                 onChange={(e) => setCustomGCode(e.target.value)}
@@ -369,7 +349,7 @@ export default function PrinterControl() {
                             <button
                                 type="submit"
                                 disabled={!isConnected}
-                                className="flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-primary/90 text-white text-xs font-semibold rounded-lg shadow-glow transition-all cursor-pointer disabled:opacity-40"
+                                className="flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-accent text-surface text-xs font-semibold rounded-lg transition-all cursor-pointer disabled:opacity-40"
                             >
                                 <Send className="w-3.5 h-3.5" />
                                 Send

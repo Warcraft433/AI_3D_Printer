@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { 
-    Play, Pause, RotateCcw, ChevronLeft, ChevronRight, 
+import {
+    Play, Pause, RotateCcw, ChevronLeft, ChevronRight,
     ZoomIn, ZoomOut, Eye, Layers, Maximize2, Compass
 } from 'lucide-react';
 import { TOOLPATH_COLORS } from '../utils/gcodeParser';
@@ -50,7 +50,7 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
 
         // Camera
         const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 2000);
-        
+
         // Renderer
         const renderer = new THREE.WebGLRenderer({
             canvas: canvasRef.current,
@@ -78,7 +78,7 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
         // Build Print Bed on X-Z plane (Y = 0)
         const bedGroup = new THREE.Group();
         const bedSize = 220; // 220x220 mm standard bed
-        
+
         // Subtle grid
         const gridHelper = new THREE.GridHelper(bedSize, 22, 0x38bdf8, 0x1e293b);
         gridHelper.position.y = -0.05;
@@ -110,7 +110,7 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
         const bounds = parsedData.bounds;
         const maxDim = Math.max(bounds.sizeX, bounds.sizeY, bounds.sizeZ, 30);
         const camDist = maxDim * 2.2;
-        
+
         camera.position.set(camDist * 0.7, camDist * 0.8, camDist * 0.9);
         controls.target.set(0, (bounds.sizeZ || 20) / 2, 0);
         controls.update();
@@ -267,7 +267,7 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
     // Keyboard navigation (Arrow keys and Spacebar)
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (e.target.tagName === 'INPUT') return;
+            if (e.target.closest('input, select, textarea, button, a') || e.altKey || e.ctrlKey || e.metaKey) return;
             if (e.code === 'ArrowRight' || e.code === 'KeyD') {
                 e.preventDefault();
                 setCurrentLayer((l) => Math.min(totalLayers, l + 1));
@@ -329,24 +329,24 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
     };
 
     return (
-        <div className="flex flex-col h-full w-full bg-slate-950 text-slate-100 rounded-xl overflow-hidden border border-slate-800 shadow-2xl relative select-none">
+        <div className="flex flex-col h-full w-full [overflow-wrap:anywhere] bg-surface text-slate-100 rounded-xl overflow-y-auto border border-border shadow-2xl relative select-none">
             {/* Top Toolbar / Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-900/90 border-b border-slate-800 backdrop-blur z-10">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-card/90 border-b border-border backdrop-blur z-10">
                 <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
+                    <div className="p-2 rounded-lg bg-primary/10 border border-primary/20 text-primary">
                         <Layers size={18} />
                     </div>
                     <div>
-                        <h3 className="font-semibold text-sm text-white flex items-center gap-2">
+                        <h3 className="font-semibold text-sm text-white flex flex-wrap items-center gap-2">
                             <span>{jobTitle || 'G-Code Toolpath Preview'}</span>
                             <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
                                 {parsedData.slicer.split(' on ')[0] || 'PrusaSlicer'}
                             </span>
                         </h3>
-                        <p className="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
+                        <p className="text-xs text-muted flex flex-wrap items-center gap-2 mt-0.5">
                             <span>Bed: {parsedData.stats.bedShape}</span>
                             <span>•</span>
-                            <span>Est. Time: <strong className="text-cyan-300 font-mono">{parsedData.stats.estimatedPrintTime}</strong></span>
+                            <span>Est. Time: <strong className="text-accent font-mono">{parsedData.stats.estimatedPrintTime}</strong></span>
                             {parsedData.stats.filamentUsedMm && (
                                 <>
                                     <span>•</span>
@@ -358,19 +358,19 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
                 </div>
 
                 {/* View Controls & Toggles */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {/* View mode toggle */}
-                    <div className="flex items-center rounded-lg bg-slate-800/80 p-0.5 border border-slate-700 text-xs">
+                    <div className="flex flex-wrap items-center rounded-lg bg-slate-800/80 p-0.5 border border-slate-700 text-xs">
                         <button
                             onClick={() => setViewMode('accumulative')}
-                            className={`px-2.5 py-1 rounded-md transition-all ${viewMode === 'accumulative' ? 'bg-cyan-500 text-slate-950 font-semibold shadow' : 'text-slate-400 hover:text-white'}`}
+                            className={`px-2.5 py-1 rounded-md transition-all ${viewMode === 'accumulative' ? 'bg-primary text-slate-950 font-semibold shadow' : 'text-slate-400 hover:text-white'}`}
                             title="Render all layers up to current layer"
                         >
                             All to Layer
                         </button>
                         <button
                             onClick={() => setViewMode('single')}
-                            className={`px-2.5 py-1 rounded-md transition-all ${viewMode === 'single' ? 'bg-cyan-500 text-slate-950 font-semibold shadow' : 'text-slate-400 hover:text-white'}`}
+                            className={`px-2.5 py-1 rounded-md transition-all ${viewMode === 'single' ? 'bg-primary text-slate-950 font-semibold shadow' : 'text-slate-400 hover:text-white'}`}
                             title="Inspect current layer slice only"
                         >
                             Single Slice
@@ -379,10 +379,10 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
 
                     {/* Travel Moves Toggle */}
                     <button
-                        onClick={() => setShowTravelMoves(!showTravelMoves)}
+                        aria-pressed={showTravelMoves} onClick={() => setShowTravelMoves(!showTravelMoves)}
                         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs border transition-all ${
-                            showTravelMoves 
-                                ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 shadow-sm' 
+                            showTravelMoves
+                                ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 shadow-sm'
                                 : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-slate-200'
                         }`}
                         title="Toggle visibility of non-extruding travel movements"
@@ -395,21 +395,21 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
                     <div className="flex items-center gap-1 bg-slate-800/80 p-0.5 rounded-lg border border-slate-700 text-xs">
                         <button
                             onClick={() => setCameraPreset('iso')}
-                            className={`px-2 py-1 rounded ${cameraView === 'iso' ? 'bg-slate-700 text-cyan-400 font-medium' : 'text-slate-400 hover:text-white'}`}
+                            className={`px-2 py-1 rounded ${cameraView === 'iso' ? 'bg-slate-700 text-primary font-medium' : 'text-slate-400 hover:text-white'}`}
                             title="Isometric 3D View"
                         >
                             3D
                         </button>
                         <button
                             onClick={() => setCameraPreset('top')}
-                            className={`px-2 py-1 rounded ${cameraView === 'top' ? 'bg-slate-700 text-cyan-400 font-medium' : 'text-slate-400 hover:text-white'}`}
+                            className={`px-2 py-1 rounded ${cameraView === 'top' ? 'bg-slate-700 text-primary font-medium' : 'text-slate-400 hover:text-white'}`}
                             title="Top Down 2D Slice View"
                         >
                             Top
                         </button>
                         <button
                             onClick={() => setCameraPreset('front')}
-                            className={`px-2 py-1 rounded ${cameraView === 'front' ? 'bg-slate-700 text-cyan-400 font-medium' : 'text-slate-400 hover:text-white'}`}
+                            className={`px-2 py-1 rounded ${cameraView === 'front' ? 'bg-slate-700 text-primary font-medium' : 'text-slate-400 hover:text-white'}`}
                             title="Front Elevation View"
                         >
                             Front
@@ -442,22 +442,22 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
             </div>
 
             {/* Main 3D Viewport Area */}
-            <div ref={containerRef} className="relative flex-1 w-full min-h-[380px] bg-slate-950 overflow-hidden cursor-grab active:cursor-grabbing">
+            <div ref={containerRef} className="relative flex-1 w-full min-h-[460px] bg-surface overflow-hidden cursor-grab active:cursor-grabbing">
                 <canvas ref={canvasRef} className="w-full h-full block" />
 
                 {/* Floating HUD: Layer & Geometry Telemetry */}
                 <div className="absolute top-4 left-4 pointer-events-none flex flex-col gap-2">
-                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-900/80 border border-slate-700/60 backdrop-blur-md shadow-lg flex flex-col gap-1">
-                        <div className="flex items-center gap-2">
+                    <div className="px-3.5 py-2.5 rounded-xl bg-card/80 border border-slate-700/60 backdrop-blur-md shadow-lg flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs uppercase tracking-wider text-slate-400 font-semibold">Active Layer</span>
-                            <span className="font-mono text-base font-bold text-cyan-400">
-                                {currentLayer} <span className="text-slate-500 font-normal text-xs">/ {totalLayers}</span>
+                            <span className="font-mono text-base font-bold text-primary">
+                                {currentLayer} <span className="text-muted font-normal text-xs">/ {totalLayers}</span>
                             </span>
                         </div>
                         <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs">
                             <span className="text-slate-400">Z Height:</span>
                             <span className="font-mono text-slate-200 font-medium text-right">{activeLayerData?.z ?? 0} mm</span>
-                            
+
                             <span className="text-slate-400">Layer Height:</span>
                             <span className="font-mono text-slate-200 font-medium text-right">{activeLayerData?.height ?? 0.2} mm</span>
 
@@ -473,29 +473,29 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
                         </div>
                     </div>
 
-                    <div className="px-3 py-1.5 rounded-lg bg-slate-900/60 border border-slate-800 text-[11px] text-slate-400 backdrop-blur-sm">
+                    <div className="px-3 py-1.5 rounded-lg bg-card/60 border border-border text-xs text-slate-400 backdrop-blur-sm">
                         Dimensions: <span className="font-mono text-slate-300">{parsedData.bounds.sizeX} × {parsedData.bounds.sizeY} × {parsedData.bounds.sizeZ} mm</span>
                     </div>
                 </div>
 
                 {/* Floating Feature Legend */}
                 <div className="absolute bottom-4 right-4 pointer-events-none flex flex-col items-end gap-1.5">
-                    <div className="p-3 rounded-xl bg-slate-900/85 border border-slate-800 backdrop-blur-md shadow-lg flex flex-col gap-1.5 max-w-[210px]">
-                        <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-0.5">Toolpath Features</span>
+                    <div className="p-3 rounded-xl bg-card/85 border border-border backdrop-blur-md shadow-lg flex flex-col gap-1.5 max-w-[210px]">
+                        <span className="text-xs uppercase tracking-wider text-slate-400 font-bold mb-0.5">Toolpath Features</span>
                         <div className="space-y-1">
                             {parsedData.featureTypes.map(f => (
                                 <div key={f.key} className="flex items-center justify-between text-xs gap-3">
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
                                         <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: f.hex }} />
-                                        <span className="text-slate-300 text-[11px] truncate">{f.label}</span>
+                                        <span className="text-slate-300 text-xs truncate">{f.label}</span>
                                     </div>
                                 </div>
                             ))}
                             {showTravelMoves && (
                                 <div className="flex items-center justify-between text-xs gap-3">
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
                                         <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 bg-slate-500" />
-                                        <span className="text-slate-300 text-[11px]">Travel Moves</span>
+                                        <span className="text-slate-300 text-xs">Travel Moves</span>
                                     </div>
                                 </div>
                             )}
@@ -505,31 +505,31 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
 
                 {/* Keyboard shortcut hint */}
                 <div className="absolute bottom-4 left-4 pointer-events-none hidden md:block">
-                    <span className="text-[10px] text-slate-500 bg-slate-900/50 px-2 py-1 rounded border border-slate-800 backdrop-blur-sm">
+                    <span className="text-xs text-muted bg-card/50 px-2 py-1 rounded border border-border backdrop-blur-sm">
                         Tip: Use Left/Right Arrow keys to step layers • Spacebar to Play/Pause
                     </span>
                 </div>
             </div>
 
             {/* Bottom Playback & Layer Scrubber Bar */}
-            <div className="px-5 py-3.5 bg-slate-900 border-t border-slate-800 flex flex-col gap-2.5 z-10">
+            <div className="px-3 py-3.5 bg-card border-t border-border flex flex-col gap-2.5 z-10">
                 {/* Layer Slider Track */}
                 <div className="flex items-center gap-4">
                     <span className="text-xs font-mono text-slate-400 w-10 text-right">L 1</span>
                     <input
-                        type="range"
+                        aria-label="Preview layer" type="range"
                         min="1"
                         max={totalLayers}
                         value={currentLayer}
                         onChange={(e) => setCurrentLayer(parseInt(e.target.value, 10))}
-                        className="flex-1 h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
+                        className="flex-1 h-6 sm:h-3 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-primary focus:outline-none focus:ring-2 focus:ring-primary/40"
                     />
                     <span className="text-xs font-mono text-slate-400 w-14">L {totalLayers}</span>
                 </div>
 
                 {/* Player Controls & Speed Buttons */}
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+                <div className="flex flex-wrap gap-2 items-center justify-between">
+                    <div className="flex flex-wrap items-center gap-2">
                         {/* Reset to Layer 1 */}
                         <button
                             onClick={() => { setIsPlaying(false); setCurrentLayer(1); }}
@@ -559,7 +559,7 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
                                     setIsPlaying(!isPlaying);
                                 }
                             }}
-                            className="px-4 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold flex items-center gap-2 shadow-lg shadow-cyan-500/20 transition-all active:scale-95"
+                            className="px-4 py-2 rounded-lg bg-primary hover:bg-accent text-surface font-bold flex items-center gap-2 shadow-lg transition-all active:scale-95"
                             title="Play/Pause Layer Animation (Spacebar)"
                         >
                             {isPlaying ? <Pause size={16} className="fill-current" /> : <Play size={16} className="fill-current" />}
@@ -578,15 +578,15 @@ export default function GCodeViewer({ parsedData, jobTitle }) {
                     </div>
 
                     {/* Speed Selector */}
-                    <div className="flex items-center gap-1 bg-slate-800/90 p-1 rounded-lg border border-slate-700 text-xs">
-                        <span className="text-[11px] text-slate-400 px-2 font-medium">Speed:</span>
+                    <div className="flex flex-wrap items-center gap-1 bg-slate-800/90 p-1 rounded-lg border border-slate-700 text-xs">
+                        <span className="text-xs text-slate-400 px-2 font-medium">Speed:</span>
                         {[0.5, 1, 2, 5, 10].map((spd) => (
                             <button
-                                key={spd}
+                                key={spd} aria-pressed={playbackSpeed === spd}
                                 onClick={() => setPlaybackSpeed(spd)}
                                 className={`px-2 py-0.5 rounded text-xs transition-colors ${
-                                    playbackSpeed === spd 
-                                        ? 'bg-cyan-500 text-slate-950 font-bold' 
+                                    playbackSpeed === spd
+                                        ? 'bg-primary text-slate-950 font-bold'
                                         : 'text-slate-400 hover:text-white'
                                 }`}
                             >

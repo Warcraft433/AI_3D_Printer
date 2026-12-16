@@ -1,75 +1,46 @@
-import { NavLink, useLocation } from 'react-router-dom'
-import {
-    LayoutDashboard, Sparkles, ImageIcon, Folder,
-    Brain, Printer, Settings, ChevronLeft, ChevronRight, Usb, ListOrdered
-} from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { LayoutDashboard, Box, Folder, ScanLine, Printer, Settings, PanelLeft, ListOrdered, X } from 'lucide-react'
+import Brand from './Brand'
 
-const NAV = [
-    { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-    { to: '/generate', icon: Sparkles, label: 'Text to 3D' },
-    { to: '/generate?mode=image', icon: ImageIcon, label: 'Image to 3D' },
-    { to: '/history', icon: Folder, label: 'Model History' },
-    { to: '/ai-monitoring', icon: Brain, label: 'AI Monitoring' },
-    { to: '/printer-control', icon: Usb, label: 'Printer Control' },
-    { to: '/print-queue', icon: ListOrdered, label: 'Print Queue' },
-    { to: '/settings', icon: Settings, label: 'Settings' },
+export const destinations = [
+    ['/', LayoutDashboard, 'Dashboard'],
+    ['/generate', Box, 'Model studio'],
+    ['/history', Folder, 'Model history'],
+    ['/print-queue', ListOrdered, 'Print queue'],
+    ['/ai-monitoring', ScanLine, 'AI monitoring'],
+    ['/printer-control', Printer, 'Printer control'],
+    ['/settings', Settings, 'Settings'],
 ]
 
-export default function Sidebar({ collapsed, setCollapsed }) {
-    const location = useLocation()
-
+export default function Sidebar({ collapsed, onToggle, close }) {
+    const { pathname } = useLocation()
     return (
-        <aside className={`order-last flex shrink-0 flex-col border-t border-border bg-card md:order-none md:border-r md:border-t-0 md:transition-all md:duration-300 ${collapsed ? 'md:w-16' : 'md:w-60'}`}>
-            {/* Logo */}
-            <div className="hidden items-center gap-3 px-4 py-5 border-b border-border md:flex">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-primary to-secondary flex items-center justify-center flex-shrink-0 shadow-glow">
-                    <Printer size={16} className="text-white" />
-                </div>
-                {!collapsed && (
-                    <div>
-                        <p className="text-white font-bold text-sm leading-tight">AI 3D Printer</p>
-                        <p className="text-muted text-xs">BTech FYP 2025</p>
-                    </div>
-                )}
+        <aside className={`flex h-full shrink-0 flex-col bg-card border-r border-border ${collapsed ? 'w-[76px]' : close ? 'w-72 max-w-full' : 'w-60'}`}>
+            <div className="flex min-h-16 items-center justify-between px-5 border-b border-border">
+                <Link to="/" onClick={close}><Brand compact={collapsed} /></Link>
+                {close && <button aria-label="Close menu" className="px-2" onClick={close}><X size={18} /></button>}
             </div>
-
-            {/* Navigation */}
-            <nav aria-label="Main navigation" className="flex flex-1 gap-1 overflow-x-auto px-2 py-2 md:block md:space-y-1 md:overflow-y-auto md:py-4">
-                {NAV.map(({ to, icon: Icon, label }) => {
-                    const currentUrl = location.pathname + location.search
-                    const isActive = to.includes('?')
-                        ? currentUrl === to
-                        : (location.pathname === to && (!location.search || location.search === '?mode=text'))
-
+            <nav aria-label="Main navigation" className="flex-1 overflow-y-auto p-3">
+                {destinations.map(([to, Icon, name], index) => {
+                    const active = pathname === to || (to === '/print-queue' && pathname.startsWith('/gcode-preview/'))
+                    const section = { 0: 'Workspace', 3: 'Printer', 6: 'Preferences' }[index]
                     return (
-                        <NavLink
-                            key={to}
-                            to={to}
-                            end={to === '/'}
-                            aria-label={label}
-                            className={`flex min-h-11 shrink-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2 py-2 text-[11px] font-medium transition-all md:flex-row md:justify-start md:gap-3 md:px-3 md:text-sm
-               ${isActive
-                                    ? 'bg-primary/15 text-primary border border-primary/25 shadow-glow'
-                                    : 'text-muted hover:text-white hover:bg-white/5'}`
-                            }
-                        >
-                            <Icon size={18} className="flex-shrink-0" />
-                            <span className={collapsed ? "md:hidden" : undefined}>{label}</span>
-                        </NavLink>
+                        <div key={to}>
+                            {section && (collapsed ? <hr className="my-3 border-border" /> :
+                                <p className="eyebrow px-3 mt-6 mb-2">{section}</p>)}
+                            <Link to={to} onClick={close} title={collapsed ? name : undefined} aria-label={name}
+                                aria-current={active ? 'page' : undefined}
+                                className={`flex min-h-11 items-center gap-3 rounded-lg mb-1 px-3 text-sm font-medium ${collapsed ? 'justify-center' : ''} ${active ? 'bg-primary/10 text-primary' : 'text-slate-300 hover:bg-white/5 hover:text-white'}`}>
+                                <Icon size={18} />{!collapsed && name}
+                            </Link>
+                        </div>
                     )
                 })}
             </nav>
-
-            {/* Collapse toggle */}
-            <div className="hidden border-t border-border p-2 md:block">
-                <button
-                    onClick={() => setCollapsed(!collapsed)}
-                    className="flex items-center justify-center w-full py-2 rounded-lg text-muted hover:text-white hover:bg-white/5 transition-all"
-                >
-                    {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-                    {!collapsed && <span className="text-xs ml-2">Collapse</span>}
-                </button>
-            </div>
+            {!close && <button aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} onClick={onToggle}
+                className="flex items-center gap-3 justify-center border-t border-border py-5 text-sm text-muted hover:text-white">
+                <PanelLeft size={17} />{!collapsed && 'Collapse sidebar'}
+            </button>}
         </aside>
     )
 }

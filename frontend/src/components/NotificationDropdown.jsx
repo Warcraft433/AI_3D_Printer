@@ -44,6 +44,7 @@ export default function NotificationDropdown() {
         }
         const handleKeyDown = (e) => {
             if (e.key === 'Escape') {
+                dropdownRef.current?.querySelector('#notification-bell-btn')?.focus()
                 setIsOpen(false)
             }
         }
@@ -86,14 +87,14 @@ export default function NotificationDropdown() {
     const getItemIcon = (type, severity) => {
         if (type === 'defect' || severity === 'danger') {
             return (
-                <div className="w-8 h-8 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0 shadow-sm shadow-red-500/20">
+                <div className="w-8 h-8 rounded-lg bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0 shadow-sm">
                     <AlertTriangle size={15} />
                 </div>
             )
         }
         if (type === 'print') {
             return (
-                <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 shadow-sm shadow-cyan-500/20">
+                <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0 shadow-sm">
                     <Printer size={15} />
                 </div>
             )
@@ -119,12 +120,12 @@ export default function NotificationDropdown() {
                 type="button"
                 id="notification-bell-btn"
                 aria-label="Notifications"
-                aria-haspopup="true"
+                aria-controls={isOpen ? "notification-panel" : undefined}
                 aria-expanded={isOpen}
                 onClick={() => setIsOpen((prev) => !prev)}
                 className={`relative p-2 rounded-xl transition-all duration-200 outline-none focus:ring-2 focus:ring-primary/40 ${
                     isOpen
-                        ? 'bg-primary/20 text-white shadow-glow border border-primary/40'
+                        ? 'bg-primary/20 text-white border border-primary/40'
                         : 'text-muted hover:text-white hover:bg-white/5 border border-transparent'
                 }`}
                 title={unreadCount > 0 ? `${unreadCount} unread notification(s)` : 'Notifications'}
@@ -139,12 +140,12 @@ export default function NotificationDropdown() {
                             : {}
                     }
                 >
-                    <Bell size={19} className={unreadCount > 0 ? 'text-primary-light' : ''} />
+                    <Bell size={19} className={unreadCount > 0 ? 'text-primary' : ''} />
                 </motion.div>
 
                 {/* Animated Unread Badge */}
                 {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[1.25rem] h-5 px-1 bg-gradient-to-r from-red-500 via-rose-500 to-primary text-white text-[10px] font-extrabold rounded-full shadow-lg shadow-red-500/30 border border-surface animate-in fade-in zoom-in">
+                    <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[1.25rem] h-5 px-1 bg-red-700 hover:bg-red-800 text-white text-xs font-extrabold rounded-full shadow-lg border border-surface animate-in fade-in zoom-in">
                         <span className="absolute -inset-0.5 rounded-full bg-red-400/30 animate-ping" />
                         <span className="relative">{unreadCount > 9 ? '9+' : unreadCount}</span>
                     </span>
@@ -159,22 +160,22 @@ export default function NotificationDropdown() {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 8, scale: 0.96 }}
                         transition={{ duration: 0.16, ease: 'easeOut' }}
-                        className="absolute right-0 mt-3 w-96 max-w-[calc(100vw-2rem)] z-50 origin-top-right rounded-2xl bg-card/95 backdrop-blur-2xl border border-border/80 shadow-2xl shadow-black/60 overflow-hidden text-slate-200"
+                        id="notification-panel" className="fixed right-3 top-16 sm:absolute sm:right-0 sm:top-auto sm:mt-3 w-96 max-h-[calc(100dvh-5rem)] overflow-y-auto max-w-[calc(100vw-2rem)] z-50 origin-top-right rounded-2xl bg-card/95 backdrop-blur-2xl border border-border/80 shadow-2xl shadow-black/60 text-slate-200"
                     >
                         {/* Header */}
                         <div className="p-4 border-b border-border/60 bg-surface/50">
-                            <div className="flex items-center justify-between gap-2 mb-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                                 <div className="flex items-center gap-2">
                                     <div className="p-1.5 rounded-lg bg-primary/15 text-primary border border-primary/25">
                                         <Bell size={16} />
                                     </div>
                                     <h3 className="font-semibold text-sm text-white tracking-tight">Notifications</h3>
                                     {unreadCount > 0 ? (
-                                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary/20 text-accent border border-primary/30">
+                                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-primary/20 text-accent border border-primary/30">
                                             {unreadCount} new
                                         </span>
                                     ) : (
-                                        <span className="text-[11px] text-muted">All read</span>
+                                        <span className="text-xs text-muted">All read</span>
                                     )}
                                 </div>
 
@@ -184,7 +185,7 @@ export default function NotificationDropdown() {
                                             type="button"
                                             onClick={markAllAsRead}
                                             title="Mark all as read"
-                                            className="flex items-center gap-1 text-[11px] font-medium text-muted hover:text-white px-2 py-1 rounded-md hover:bg-white/5 transition-colors"
+                                            className="flex items-center gap-1 text-xs font-medium text-muted hover:text-white px-2 py-1 rounded-md hover:bg-white/5 transition-colors"
                                         >
                                             <CheckCheck size={13} className="text-primary" />
                                             Mark all read
@@ -204,7 +205,7 @@ export default function NotificationDropdown() {
                             </div>
 
                             {/* Filter Tabs */}
-                            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-surface/80 border border-border/50 text-[11px]">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-0.5 rounded-lg bg-surface/80 border border-border/50 text-xs">
                                 {[
                                     { id: 'all', label: 'All', count: notifications.length },
                                     { id: 'alerts', label: 'Alerts', count: notifications.filter((n) => n.type === 'defect').length },
@@ -212,7 +213,7 @@ export default function NotificationDropdown() {
                                     { id: 'models', label: 'Models', count: notifications.filter((n) => n.type === 'model').length },
                                 ].map((tab) => (
                                     <button
-                                        key={tab.id}
+                                        key={tab.id} aria-pressed={activeFilter === tab.id}
                                         type="button"
                                         onClick={() => setActiveFilter(tab.id)}
                                         className={`flex-1 flex items-center justify-center gap-1 py-1 rounded-md font-medium transition-all ${
@@ -256,7 +257,6 @@ export default function NotificationDropdown() {
                                 filteredNotifications.map((item) => (
                                     <div
                                         key={item.id}
-                                        onClick={() => handleItemClick(item)}
                                         className={`group relative p-3.5 flex items-start gap-3 transition-colors cursor-pointer hover:bg-white/[0.04] ${
                                             !item.read ? 'bg-primary/[0.03]' : ''
                                         }`}
@@ -266,18 +266,18 @@ export default function NotificationDropdown() {
                                         <div className="flex-1 min-w-0 pr-4">
                                             <div className="flex items-center gap-2 mb-0.5">
                                                 <h4 className={`text-xs font-semibold truncate ${!item.read ? 'text-white' : 'text-slate-300'}`}>
-                                                    {item.title}
+                                                    <button type="button" onClick={() => handleItemClick(item)} className="text-left truncate max-w-full after:absolute after:inset-0">{item.title}</button>
                                                 </h4>
                                                 {!item.read && (
                                                     <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0 shadow-sm shadow-primary/60" />
                                                 )}
                                             </div>
 
-                                            <p className="text-[11px] text-muted line-clamp-2 leading-relaxed mb-1">
+                                            <p className="text-xs text-muted line-clamp-2 leading-relaxed mb-1">
                                                 {item.message}
                                             </p>
 
-                                            <div className="flex items-center gap-3 text-[10px] text-muted/80">
+                                            <div className="flex items-center gap-3 text-xs text-muted">
                                                 <span>{formatTimeAgo(item.timestamp)}</span>
                                                 {item.link && (
                                                     <span className="flex items-center gap-0.5 text-accent group-hover:underline">
@@ -295,7 +295,7 @@ export default function NotificationDropdown() {
                                                 e.stopPropagation()
                                                 removeNotification(item.id)
                                             }}
-                                            className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-muted hover:text-white hover:bg-white/10 transition-opacity"
+                                            className="relative p-2 rounded-md text-muted hover:text-white hover:bg-white/10 transition-opacity"
                                         >
                                             <X size={12} />
                                         </button>
@@ -317,7 +317,7 @@ export default function NotificationDropdown() {
                                         }`}
                                     />
                                 </span>
-                                <span className="text-[11px] text-muted">
+                                <span className="text-xs text-muted">
                                     {isWsConnected ? 'Live Feed Connected' : 'Feed Standby'}
                                 </span>
                             </div>
@@ -328,7 +328,7 @@ export default function NotificationDropdown() {
                                     navigate('/ai-monitoring')
                                     setIsOpen(false)
                                 }}
-                                className="text-[11px] text-primary hover:text-accent font-semibold transition-colors flex items-center gap-1"
+                                className="text-xs text-primary hover:text-accent font-semibold transition-colors flex items-center gap-1"
                             >
                                 AI Monitor
                                 <ExternalLink size={10} />
@@ -345,7 +345,7 @@ export default function NotificationDropdown() {
                         initial={{ opacity: 0, y: -20, scale: 0.95 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -15, scale: 0.95 }}
-                        className="fixed top-20 right-6 z-[100] w-96 max-w-[calc(100vw-2rem)] rounded-2xl bg-card/95 backdrop-blur-2xl border border-red-500/40 p-4 shadow-2xl shadow-red-950/60 text-slate-200"
+                        className="fixed top-20 right-6 z-[100] w-96 max-w-[calc(100vw-2rem)] rounded-2xl bg-card/95 backdrop-blur-2xl border border-red-500/40 p-4 shadow-2xl text-slate-200"
                     >
                         <div className="flex items-start gap-3">
                             <div className="w-10 h-10 rounded-xl bg-red-500/20 border border-red-500/40 flex items-center justify-center text-red-400 shrink-0 animate-pulse">
@@ -353,7 +353,7 @@ export default function NotificationDropdown() {
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-1 mb-1">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-red-400 bg-red-500/10 px-2 py-0.5 rounded-full border border-red-500/20 flex items-center gap-1">
+                                    <span className="text-xs font-bold uppercase tracking-wider text-red-400 bg-red-500/10 px-2 py-0.5 rounded-full border border-red-500/20 flex items-center gap-1">
                                         <Flame size={10} /> Real-Time Defect Alert
                                     </span>
                                     <button

@@ -1,6 +1,6 @@
+import { Link } from 'react-router-dom'
 import { useState, useEffect, Suspense, useMemo, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { createPortal } from 'react-dom'
+import Modal from '../components/Modal'
 import { Folder, Eye, Download, Trash2, X, Clock, Zap, Printer, AlertTriangle, RefreshCw } from 'lucide-react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Stage } from '@react-three/drei'
@@ -103,10 +103,10 @@ function StatusBadge({ status }) {
 // ── model card ──────────────────────────────────────────────────────────────
 function ModelCard({ model, onView, onDelete, onSlice }) {
     return (
-        <div className="glass-card flex flex-col gap-3 hover:shadow-glow-lg transition-shadow">
-            <div className="h-36 rounded-lg bg-surface/50 border border-border/50 flex items-center justify-center overflow-hidden">
-                <Folder size={36} className="text-muted opacity-30" />
-            </div>
+        <div className="glass-card flex flex-col gap-3">
+            <button onClick={() => onView(model)} className="blueprint h-28 rounded-lg flex items-center justify-center border border-border hover:border-primary" aria-label="Inspect model">
+                <Folder size={34} className="text-primary" />
+            </button>
             <div className="flex-1 min-w-0">
                 <p className="text-white text-sm font-medium truncate" title={model.prompt}>
                     {model.prompt || '[Image upload]'}
@@ -115,11 +115,11 @@ function ModelCard({ model, onView, onDelete, onSlice }) {
                 <div className="flex items-center gap-2 mt-2 flex-wrap">
                     <StatusBadge status={model.status} />
                     {model.is_fallback ? (
-                        <span className="status-badge border bg-warning/10 text-warning border-warning/25 text-[10px]">{model.is_procedural ? 'CAD fallback' : 'Demo Placeholder'}</span>
+                        <span className="status-badge border bg-warning/10 text-warning border-warning/25 text-xs">{model.is_procedural ? 'CAD fallback' : 'Demo Placeholder'}</span>
                     ) : (model.generation_method === 'procedural_cad' || model.is_procedural || model.source_type === 'procedural') ? (
-                        <span className="status-badge border bg-primary/10 text-primary border-primary/25 text-[10px]">Procedural CAD</span>
+                        <span className="status-badge border bg-primary/10 text-primary border-primary/25 text-xs">Procedural CAD</span>
                     ) : (
-                        <span className="status-badge border bg-success/10 text-success border-success/25 text-[10px]">AI Generated</span>
+                        <span className="status-badge border bg-success/10 text-success border-success/25 text-xs">AI Generated</span>
                     )}
                     {model.generation_time && (
                         <span className="flex items-center gap-1 text-xs text-muted">
@@ -131,16 +131,16 @@ function ModelCard({ model, onView, onDelete, onSlice }) {
                     </span>
                 </div>
             </div>
-            <div className="flex gap-2">
-                <button onClick={() => onView(model)} className="btn-ghost flex-1 text-xs justify-center">
+            <div className="flex flex-wrap gap-2">
+                <button onClick={() => onView(model)} className="btn-ghost flex-1 text-xs justify-center px-3">
                     <Eye size={14} /> View
                 </button>
                 {model.file_url && (
-                    <button onClick={() => onSlice(model.id)} className="btn-primary flex-[2] text-xs justify-center shadow-glow">
+                    <button onClick={() => onSlice(model.id)} className="btn-primary flex-[2] text-xs justify-center px-3">
                         <Printer size={14} /> Slice
                     </button>
                 )}
-                <button onClick={() => onDelete(model.id)} className="p-2 rounded-lg border border-border text-muted hover:text-danger hover:border-danger/30 transition-all">
+                <button aria-label="Delete model" onClick={() => onDelete(model.id)} className="p-2 rounded-lg border border-border text-muted hover:text-danger hover:border-danger/30 transition-all">
                     <Trash2 size={14} />
                 </button>
             </div>
@@ -150,7 +150,7 @@ function ModelCard({ model, onView, onDelete, onSlice }) {
 
 // ── preset palette swatches ─────────────────────────────────────────────────
 const SWATCHES = [
-    '#a78bfa', // violet (default)
+    '#ff813f', '#a78bfa',
     '#38bdf8', // sky
     '#34d399', // emerald
     '#f87171', // red
@@ -160,187 +160,166 @@ const SWATCHES = [
     '#1e293b', // dark
 ]
 
-// ── Model Modal (portalled to document.body for correct z-index + stacking) ─
 function ModelModal({ selected, onClose, onSlice, modelColor, setModelColor, displayMode, setDisplayMode }) {
-    // ESC key to close
-    useEffect(() => {
-        const handleKey = (e) => { if (e.key === 'Escape') onClose() }
-        document.addEventListener('keydown', handleKey)
-        return () => document.removeEventListener('keydown', handleKey)
-    }, [onClose])
+    return (
+        <Modal title="Model details" onClose={onClose}>
+            <div className="fixed inset-0 flex items-center justify-center p-3"
+                onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+                <div className="glass-card w-full max-w-3xl max-h-[90vh] overflow-y-auto space-y-4 relative">
 
-    // Lock body scroll while modal is open
-    useEffect(() => {
-        document.body.style.overflow = 'hidden'
-        return () => { document.body.style.overflow = '' }
-    }, [])
-
-    // Backdrop click: close only when clicking the dark overlay itself
-    const handleBackdropClick = useCallback((e) => {
-        if (e.target === e.currentTarget) onClose()
-    }, [onClose])
-
-    return createPortal(
-        <div
-            className="fixed inset-0 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
-            style={{ zIndex: 9999 }}
-            onClick={handleBackdropClick}
-            aria-modal="true"
-            role="dialog"
-        >
-            <div className="glass-card w-full max-w-3xl max-h-[90vh] overflow-y-auto space-y-4 relative">
-
-                {/* sticky header */}
-                <div className="flex items-center justify-between sticky top-0 z-10 bg-[#0f1117] pb-2 mb-2 border-b border-border/30">
-                    <div>
-                        <h3 className="text-white font-bold text-lg">Model Details</h3>
-                        <p className="text-muted text-sm">{selected.prompt}</p>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        aria-label="Close modal"
-                        className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/10 transition-all"
-                    >
-                        <X size={20} />
-                    </button>
-                </div>
-
-                {/* ── preview controls bar ── */}
-                {selected.file_url && (
-                    <div className="flex flex-wrap items-center gap-3 px-1">
-
-                        {/* display mode toggle */}
-                        <div className="flex items-center gap-1 bg-surface/60 border border-border/50 rounded-lg p-1">
-                            {MODES.map(m => (
-                                <button
-                                    key={m.id}
-                                    onClick={() => setDisplayMode(m.id)}
-                                    title={m.label}
-                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all
-                                        ${displayMode === m.id
-                                            ? 'bg-primary text-white shadow-glow'
-                                            : 'text-muted hover:text-white hover:bg-white/10'
-                                        }`}
-                                >
-                                    <span className="text-base leading-none">{m.icon}</span>
-                                    {m.label}
-                                </button>
-                            ))}
+                    {/* sticky header */}
+                    <div className="flex items-center justify-between sticky top-0 z-10 bg-card pb-2 mb-2 border-b border-border/30">
+                        <div>
+                            <h3 className="text-white font-bold text-lg">Model Details</h3>
+                            <p className="text-muted text-sm">{selected.prompt}</p>
                         </div>
-
-                        {/* colour swatches + custom picker */}
-                        <div className="flex items-center gap-1.5">
-                            <span className="text-xs text-muted mr-1">Color:</span>
-                            {SWATCHES.map(sw => (
-                                <button
-                                    key={sw}
-                                    onClick={() => setModelColor(sw)}
-                                    title={sw}
-                                    style={{ background: sw }}
-                                    className={`w-5 h-5 rounded-full border-2 transition-all
-                                        ${modelColor === sw ? 'border-white scale-125' : 'border-transparent opacity-70 hover:opacity-100 hover:scale-110'}`}
-                                />
-                            ))}
-                            {/* custom colour input */}
-                            <label title="Custom colour" className="relative w-5 h-5 rounded-full border-2 border-dashed border-white/40 hover:border-white/80 cursor-pointer overflow-hidden transition-all">
-                                <input
-                                    type="color"
-                                    value={modelColor}
-                                    onChange={e => setModelColor(e.target.value)}
-                                    className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-                                />
-                                <span className="absolute inset-0 flex items-center justify-center text-[9px] text-white/60 pointer-events-none">✎</span>
-                            </label>
-                        </div>
+                        <button
+                            onClick={onClose}
+                            aria-label="Close modal"
+                            className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/10 transition-all"
+                        >
+                            <X size={20} />
+                        </button>
                     </div>
-                )}
 
-                {/* ── 3-D canvas ── */}
-                <div className="h-80 rounded-xl overflow-hidden bg-surface/50 border border-border/50">
-                    {selected.file_url ? (
-                        <Canvas camera={{ position: [0, 0, 3] }}>
-                            <Suspense fallback={null}>
-                                <Stage environment="city" intensity={0.5}>
-                                    {(selected.file_path?.toLowerCase().endsWith('.stl') || selected.file_url?.toLowerCase().includes('.stl')) ? (
-                                        <StlPreview
-                                            key={selected.file_url}
-                                            url={getAuthenticatedUrl(selected.file_url)}
-                                            color={modelColor}
-                                            displayMode={displayMode}
-                                        />
-                                    ) : (
-                                        <ObjPreview
-                                            key={selected.file_url}
-                                            url={getAuthenticatedUrl(selected.file_url)}
-                                            color={modelColor}
-                                            displayMode={displayMode}
-                                        />
-                                    )}
-                                </Stage>
-                                <OrbitControls autoRotate />
-                            </Suspense>
-                        </Canvas>
-                    ) : (
-                        <div className="flex items-center justify-center h-full text-muted">
-                            <p className="text-sm">No preview available</p>
+                    {/* ── preview controls bar ── */}
+                    {selected.file_url && (
+                        <div className="flex flex-wrap items-center gap-3 px-1">
+
+                            {/* display mode toggle */}
+                            <div className="flex flex-wrap items-center gap-1 bg-surface/60 border border-border/50 rounded-lg p-1">
+                                {MODES.map(m => (
+                                    <button
+                                        key={m.id} aria-pressed={displayMode === m.id}
+                                        onClick={() => setDisplayMode(m.id)}
+                                        title={m.label}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all
+                                            ${displayMode === m.id
+                                                ? 'bg-primary text-surface'
+                                                : 'text-muted hover:text-white hover:bg-white/10'
+                                            }`}
+                                    >
+                                        <span className="text-base leading-none">{m.icon}</span>
+                                        {m.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* colour swatches + custom picker */}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs text-muted mr-1">Color:</span>
+                                {SWATCHES.map(sw => (
+                                    <button
+                                        key={sw} aria-pressed={modelColor === sw}
+                                        onClick={() => setModelColor(sw)}
+                                        title={sw}
+                                        style={{ background: sw }}
+                                        className={`swatch w-7 h-7 rounded-full border-2 transition-all
+                                            ${modelColor === sw ? 'border-white scale-125' : 'border-transparent opacity-70 hover:opacity-100 hover:scale-110'}`}
+                                    />
+                                ))}
+                                {/* custom colour input */}
+                                <label title="Custom colour" className="relative swatch w-7 h-7 rounded-full border-2 border-dashed border-white/40 hover:border-white/80 cursor-pointer overflow-hidden transition-all">
+                                    <input
+                                        type="color" aria-label="Custom model color"
+                                        value={modelColor}
+                                        onChange={e => setModelColor(e.target.value)}
+                                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                                    />
+                                    <span className="absolute inset-0 flex items-center justify-center text-[9px] text-white/60 pointer-events-none">✎</span>
+                                </label>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ── 3-D canvas ── */}
+                    <div className="h-80 rounded-xl overflow-hidden bg-surface/50 border border-border/50">
+                        {selected.file_url ? (
+                            <Canvas camera={{ position: [0, 0, 3] }}>
+                                <Suspense fallback={null}>
+                                    <Stage environment={null} intensity={0.9}>
+                                        {(selected.file_path?.toLowerCase().endsWith('.stl') || selected.file_url?.toLowerCase().includes('.stl')) ? (
+                                            <StlPreview
+                                                key={selected.file_url}
+                                                url={getAuthenticatedUrl(selected.file_url)}
+                                                color={modelColor}
+                                                displayMode={displayMode}
+                                            />
+                                        ) : (
+                                            <ObjPreview
+                                                key={selected.file_url}
+                                                url={getAuthenticatedUrl(selected.file_url)}
+                                                color={modelColor}
+                                                displayMode={displayMode}
+                                            />
+                                        )}
+                                    </Stage>
+                                    <OrbitControls autoRotate={!window.matchMedia("(prefers-reduced-motion: reduce)").matches} />
+                                </Suspense>
+                            </Canvas>
+                        ) : (
+                            <div className="flex items-center justify-center h-full text-muted">
+                                <p className="text-sm">No preview available</p>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* ── meta grid ── */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                        {[
+                            { label: 'Status', value: selected.status },
+                            { label: 'Engine Type', value: selected.is_fallback ? (selected.is_procedural ? 'CAD fallback' : 'Demo Placeholder') : ((selected.generation_method === 'procedural_cad' || selected.is_procedural || selected.source_type === 'procedural') ? 'Procedural CAD' : 'AI Synthesis') },
+                            { label: 'Generation Time', value: selected.generation_time ? `${selected.generation_time}s` : '—' },
+                            { label: 'Created', value: new Date(selected.created_at).toLocaleString() },
+                        ].map(({ label, value }) => (
+                            <div key={label} className="p-3 rounded-lg bg-surface/50 border border-border/50">
+                                <p className="text-xs text-muted mb-1">{label}</p>
+                                <p className="text-white font-medium">{value}</p>
+                            </div>
+                        ))}
+                    </div>
+
+                    {selected.error_detail && (
+                        <div className="p-3 rounded-lg bg-white/5 border border-white/10 text-xs text-muted">
+                            <span className="font-semibold text-white/80">Generator Metadata: </span>
+                            {selected.error_detail}
+                        </div>
+                    )}
+
+                    {/* ── download & action ── */}
+                    {selected.file_url && (
+                        <div className="flex flex-col sm:flex-row gap-2">
+                            <a href={getAuthenticatedUrl(`/api/models/${selected.id}/download`)} download className="btn-ghost bg-surface/50 w-full justify-center flex-1 py-3">
+                                <Download size={16} /> Download {selected.file_path?.toLowerCase().endsWith('.stl') || selected.file_url?.toLowerCase().includes('.stl') ? 'STL' : 'OBJ'}
+                            </a>
+                            <button onClick={() => onSlice(selected.id)} className="btn-primary w-full justify-center flex-[2] py-3">
+                                <Printer size={16} /> Send to Queue
+                            </button>
                         </div>
                     )}
                 </div>
-
-                {/* ── meta grid ── */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                    {[
-                        { label: 'Status', value: selected.status },
-                        { label: 'Engine Type', value: selected.is_fallback ? (selected.is_procedural ? 'CAD fallback' : 'Demo Placeholder') : ((selected.generation_method === 'procedural_cad' || selected.is_procedural || selected.source_type === 'procedural') ? 'Procedural CAD (Trimesh)' : 'AI Synthesis') },
-                        { label: 'Generation Time', value: selected.generation_time ? `${selected.generation_time}s` : '—' },
-                        { label: 'Created', value: new Date(selected.created_at).toLocaleString() },
-                    ].map(({ label, value }) => (
-                        <div key={label} className="p-3 rounded-lg bg-surface/50 border border-border/50">
-                            <p className="text-xs text-muted mb-1">{label}</p>
-                            <p className="text-white font-medium">{value}</p>
-                        </div>
-                    ))}
-                </div>
-
-                {selected.error_detail && (
-                    <div className="p-3 rounded-lg bg-white/5 border border-white/10 text-xs text-muted">
-                        <span className="font-semibold text-white/80">Generator Metadata: </span>
-                        {selected.error_detail}
-                    </div>
-                )}
-
-                {/* ── download & action ── */}
-                {selected.file_url && (
-                    <div className="flex gap-2">
-                        <a href={getAuthenticatedUrl(`/api/models/${selected.id}/download`)} download className="btn-ghost bg-surface/50 w-full justify-center flex-1 py-3">
-                            <Download size={16} /> Download {selected.file_path?.toLowerCase().endsWith('.stl') || selected.file_url?.toLowerCase().includes('.stl') ? 'STL' : 'OBJ'}
-                        </a>
-                        <button onClick={() => onSlice(selected.id)} className="btn-primary w-full justify-center flex-[2] shadow-glow py-3">
-                            <Printer size={16} /> Send to Queue
-                        </button>
-                    </div>
-                )}
             </div>
-        </div>,
-        document.body
+        </Modal>
     )
 }
 
 // ── main page ───────────────────────────────────────────────────────────────
 export default function ModelHistory() {
+    const [query, setQuery] = useState('')
+    const [actionError, setActionError] = useState('')
     const [models, setModels] = useState([])
     const [loading, setLoading] = useState(true)
     const [selected, setSelected] = useState(null)
-    const navigate = useNavigate()
 
     // preview controls
-    const [modelColor, setModelColor] = useState('#a78bfa')
+    const [modelColor, setModelColor] = useState('#ff813f')
     const [displayMode, setDisplayMode] = useState('solid')
 
     const [slicingJob, setSlicingJob] = useState(null)
     const [slicingModelName, setSlicingModelName] = useState('')
     const [error, setError] = useState(null)
 
+    const filtered = models.filter(model => (model.prompt || 'Image upload').toLowerCase().includes(query.trim().toLowerCase()))
     const fetchModels = useCallback(() => {
         setLoading(true)
         setError(null)
@@ -372,13 +351,16 @@ export default function ModelHistory() {
 
     const handleDelete = async (id) => {
         if (!window.confirm('Delete this model?')) return
-        await api.delete(`/models/${id}/`)
+        setActionError('')
+        try {
+            await api.delete(`/models/${id}/`)
+        } catch { return setActionError('Could not delete this model. Please try again.') }
         setModels(m => m.filter(x => x.id !== id))
         if (selected?.id === id) setSelected(null)
     }
 
     const openModal = (model) => {
-        setModelColor('#a78bfa')
+        setModelColor('#ff813f')
         setDisplayMode('solid')
         setSelected(model)
     }
@@ -400,17 +382,12 @@ export default function ModelHistory() {
 
     return (
         <div className="page-enter space-y-6">
-            <div className="flex items-center justify-between">
-                <p className="text-muted text-sm">{models.length} model{models.length !== 1 ? 's' : ''} in database</p>
-                {error && (
-                    <button
-                        onClick={fetchModels}
-                        className="btn-ghost text-xs px-3 py-1 flex items-center gap-1.5 text-primary hover:bg-primary/10 border border-primary/20"
-                    >
-                        <RefreshCw size={12} /> Retry
-                    </button>
-                )}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xl font-semibold">Saved models {!loading && !error && <span className="text-muted">({models.length})</span>}</h2>
+                <Link to="/generate" className="btn-primary">Create model</Link>
             </div>
+            {models.length > 0 && <input aria-label="Search models" className="input bg-card max-w-md" type="search" placeholder="Search by model name" value={query} onChange={e => setQuery(e.target.value)} />}
+            {actionError && <p role="alert" className="text-danger">{actionError}</p>}
 
             {loading ? (
                 <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -435,8 +412,9 @@ export default function ModelHistory() {
                     <p className="text-sm">Generate your first 3D model to see it here.</p>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {models.map(m => (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4">
+                    {!filtered.length && <p role="status">No matching models. Try another name.</p>}
+                    {filtered.map(m => (
                         <ModelCard key={m.id} model={m} onView={openModal} onDelete={handleDelete} onSlice={handleSlice} />
                     ))}
                 </div>

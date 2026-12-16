@@ -267,7 +267,7 @@ export default function AIMonitoring() {
     return (
         <div className="mx-auto max-w-screen-2xl space-y-4 pb-6 sm:space-y-6">
             {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div>
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/20 text-primary border border-primary/30">
@@ -277,14 +277,14 @@ export default function AIMonitoring() {
                             {isStreaming ? 'LIVE WEBCAM' : 'CAMERA OFF'}
                         </span>
                     </div>
-                    <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">AI Print Error Monitoring</h1>
+                    <h2 className="text-2xl font-semibold mb-2">Print defect detection</h2>
                     <p className="text-sm text-muted">{hostedCpu
                         ? 'Detect spaghetti defects on this device. Video stays in your browser and alerts are shown in this session.'
                         : 'Monitor your print for spaghetti defects using a webcam.'}</p>
                 </div>
 
                 {/* Quick Controls */}
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-xl border border-border bg-surface p-2 sm:flex sm:flex-wrap sm:items-center sm:border-0 sm:bg-transparent sm:p-0">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                     {/* Camera Selector */}
                     {devices.length > 0 && (
                         <select
@@ -308,9 +308,9 @@ export default function AIMonitoring() {
 
                     {/* Audio Alarm Toggle */}
                     <button
-                        onClick={() => setAudioAlertEnabled(!audioAlertEnabled)}
+                        aria-pressed={audioAlertEnabled} onClick={() => setAudioAlertEnabled(!audioAlertEnabled)}
                         aria-label={audioAlertEnabled ? "Mute Alarm" : "Enable Alarm"}
-                        className={`col-start-2 row-start-1 grid min-h-11 min-w-11 place-items-center rounded-lg border transition-all ${audioAlertEnabled ? 'bg-primary/20 border-primary/40 text-primary' : 'bg-surface border-border text-slate-500'}`}
+                        className={`col-start-2 row-start-1 grid min-h-11 min-w-11 place-items-center rounded-lg border transition-all ${audioAlertEnabled ? 'bg-primary/20 border-primary/40 text-primary' : 'bg-surface border-border text-muted'}`}
                     >
                         {audioAlertEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
                     </button>
@@ -319,7 +319,7 @@ export default function AIMonitoring() {
                     {!isStreaming && !isStarting ? (
                         <button
                             onClick={() => startCamera(selectedDeviceId)}
-                            className="col-span-2 flex min-h-11 items-center justify-center gap-2 px-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-sm font-semibold rounded-lg shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
+                            className="flex flex-auto min-h-11 items-center justify-center gap-2 px-4 bg-primary hover:bg-accent text-surface text-sm font-semibold rounded-lg shadow-lg transition-all cursor-pointer"
                         >
                             <Camera className="w-4 h-4" />
                             Start Camera
@@ -327,7 +327,7 @@ export default function AIMonitoring() {
                     ) : (
                         <button
                             onClick={stopCamera}
-                            className="col-span-2 flex min-h-11 items-center justify-center gap-2 px-4 bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white text-sm font-semibold rounded-lg shadow-lg shadow-red-500/20 transition-all cursor-pointer"
+                            className="flex flex-auto min-h-11 items-center justify-center gap-2 px-4 bg-red-700 hover:bg-red-800 text-white text-sm font-semibold rounded-lg shadow-lg transition-all cursor-pointer"
                         >
                             <CameraOff className="w-4 h-4" />
                             Stop Camera
@@ -340,13 +340,13 @@ export default function AIMonitoring() {
 
             {/* Defect Alert Banner */}
             {defectAlert && (
-                <div className="bg-rose-500/10 border-2 border-rose-500/50 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-lg shadow-rose-500/20">
+                <div role="alert" className="bg-rose-500/10 border-2 border-rose-500/50 rounded-xl p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3 shadow-lg shadow-rose-500/20">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
                             <AlertTriangle className="w-6 h-6" />
                         </div>
                         <div>
-                            <h3 className="font-bold text-rose-300 text-base">⚠️ DEFECT DETECTED: {defectAlert.label}</h3>
+                            <h3 className="font-bold text-rose-300 text-base">Defect detected · {defectAlert.label}</h3>
                             <p className="text-xs text-rose-200/80">
                                 Confidence: <strong>{(defectAlert.confidence * 100).toFixed(0)}%</strong> · Detected at {defectAlert.time} · {defectAlert.action}
                             </p>
@@ -403,7 +403,7 @@ export default function AIMonitoring() {
                                             }}
                                             className="border-2 border-rose-500 bg-rose-500/10 rounded transition-all"
                                         >
-                                            <span className="absolute -top-6 left-0 bg-rose-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
+                                            <span className="absolute -top-6 left-0 bg-rose-600 text-white text-xs font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
                                                 {det.label} ({(det.confidence * 100).toFixed(0)}%)
                                             </span>
                                         </div>
@@ -415,13 +415,13 @@ export default function AIMonitoring() {
                         {/* Standby Placeholder */}
                         {!isStreaming && (
                             <div className="flex flex-col items-center gap-2 p-3 text-center sm:gap-3 sm:p-6">
-                                <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-surface/80 border border-border flex items-center justify-center text-slate-500">
+                                <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-full bg-surface/80 border border-border flex items-center justify-center text-muted">
                                     <Camera className="w-8 h-8" />
                                 </div>
                                 <div>
-                                    <h3 className="text-white font-semibold text-sm">Webcam is Inactive</h3>
+                                    <h3 className="text-white font-semibold text-sm">Camera is off</h3>
                                     <p className="text-xs text-muted max-w-sm mt-1">
-                                        Start the webcam to monitor your print.
+                                        Start the camera to monitor your print.
                                     </p>
                                 </div>
                             </div>
@@ -469,9 +469,9 @@ export default function AIMonitoring() {
                         <div className="flex items-center justify-between pb-3 border-b border-border/40">
                             <div className="flex items-center gap-2">
                                 <ShieldCheck className="w-4 h-4 text-primary" />
-                                <h3 className="font-semibold text-white text-sm">AI Watchdog Log</h3>
+                                <h3 className="font-semibold text-white text-sm">Detection log</h3>
                             </div>
-                            <span className="text-[11px] text-muted">{defectLogs.length} Events</span>
+                            <span className="text-xs text-muted">{defectLogs.length} Events</span>
                         </div>
 
                         <div className="mt-3 space-y-2 sm:max-h-[380px] sm:overflow-y-auto sm:pr-1">
@@ -488,10 +488,10 @@ export default function AIMonitoring() {
                                     >
                                         <div>
                                             <div className="font-semibold text-rose-300">{log.error_type}</div>
-                                            <div className="text-[10px] text-muted">{log.time}</div>
+                                            <div className="text-xs text-muted">{log.time}</div>
                                         </div>
                                         <div className="text-right">
-                                            <span className="px-2 py-0.5 bg-rose-500/20 text-rose-400 font-bold rounded text-[10px]">
+                                            <span className="px-2 py-0.5 bg-rose-500/20 text-rose-400 font-bold rounded text-xs">
                                                 {(log.confidence * 100).toFixed(0)}%
                                             </span>
                                         </div>

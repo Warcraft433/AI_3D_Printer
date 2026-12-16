@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Settings as SettingsIcon, Cpu, HardDrive, Wifi, Sliders, Save, Usb, Camera } from 'lucide-react'
-import api from '../services/api'
+import { Cpu, HardDrive, Sliders, Save, Usb } from 'lucide-react'
+import api, { hostedCpu } from '../services/api'
 
 export default function Settings() {
     const [settings, setSettings] = useState({
@@ -14,6 +14,7 @@ export default function Settings() {
         autoSave: true,
         darkMode: true,
     })
+    const [saving, setSaving] = useState(false)
     const [saved, setSaved] = useState(false)
     const [loading, setLoading] = useState(true)
 
@@ -38,74 +39,56 @@ export default function Settings() {
         loadSettings()
     }, [])
 
+    const update = next => { setSettings(next); setSaved(false) }
+
     const handleSave = async () => {
+        setSaving(true)
         try {
             await api.post('/settings/', settings)
+            setSaved('Settings saved')
         } catch {
-            // gracefully fallback to local storage
+            setSaved("Saved on this device only. Server unavailable.")
         }
-        localStorage.setItem('printguard_settings', JSON.stringify(settings))
-        setSaved(true)
-        setTimeout(() => setSaved(false), 2500)
+        try {
+            localStorage.setItem('printguard_settings', JSON.stringify(settings))
+        } catch {
+            setSaved('Device storage unavailable. Reload to check server settings.')
+        } finally {
+            setSaving(false)
+        }
     }
 
-    const Section = ({ icon: Icon, title, children }) => (
-        <div className="glass-card space-y-4">
-            <h2 className="text-white font-semibold flex items-center gap-2">
-                <Icon size={18} className="text-primary" /> {title}
-            </h2>
-            {children}
-        </div>
-    )
-
-    const Field = ({ label, hint, children }) => (
-        <div>
-            <label className="label">{label}</label>
-            {children}
-            {hint && <p className="text-xs text-muted mt-1">{hint}</p>}
-        </div>
-    )
-
-    const Toggle = ({ val, onChange }) => (
-        <button onClick={() => onChange(!val)} className={`relative w-12 h-6 rounded-full transition-all ${val ? 'bg-primary' : 'bg-border'}`}>
-            <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${val ? 'left-6' : 'left-0.5'}`} />
-        </button>
-    )
+    if (loading) return <p role="status" className="text-muted">Loading settings…</p>
 
     return (
-        <div className="page-enter space-y-6 max-w-3xl">
-            {/* Header info */}
-            <div className="flex items-center justify-between pb-2 border-b border-border/40">
-                <div>
-                    <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-                        <SettingsIcon className="text-primary" size={24} /> System Configuration
-                    </h1>
-                    <p className="text-xs text-muted mt-1">Configure AI detection threshold, USB Web Serial, and media storage</p>
-                </div>
-                {saved && <span className="text-xs text-emerald-400 font-medium px-2 py-1 rounded bg-emerald-500/10 border border-emerald-500/30">Settings Saved</span>}
+        <div className="page-enter space-y-6 max-w-4xl mx-auto">
+            <div>
+                <h2 className="text-2xl font-semibold">Workspace preferences</h2>
+                <p className="text-sm text-muted mt-1">{hostedCpu
+                    ? 'Hosted generation uses CPU and database storage. Local hardware and compute preferences apply to local setups.'
+                    : 'Manage your printer connection, monitoring and file storage.'}</p>
             </div>
-
             {/* Hardware & Direct Printer Control */}
             <Section icon={Usb} title="Hardware & Printer Interface">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="Primary Hardware Link" hint="Direct USB connection via browser Web Serial API">
                         <select
                             className="input"
-                            value={settings.connectionType}
-                            onChange={e => setSettings({ ...settings, connectionType: e.target.value })}
+                            aria-label="Hardware link" value={settings.connectionType}
+                            onChange={e => update({ ...settings, connectionType: e.target.value })}
                         >
-                            <option value="web_serial">Direct USB Web Serial (navigator.serial)</option>
-                            <option value="octoprint">Network OctoPrint / Virtual Server</option>
+                            <option value="web_serial">USB · Web Serial</option>
+                            <option value="octoprint">OctoPrint / Virtual server</option>
                         </select>
                     </Field>
                     <Field label="Serial Baud Rate" hint="Standard 3D printer serial baud rate">
                         <select
                             className="input"
-                            value={settings.baudRate}
-                            onChange={e => setSettings({ ...settings, baudRate: Number(e.target.value) })}
+                            aria-label="Serial baud rate" value={settings.baudRate}
+                            onChange={e => update({ ...settings, baudRate: Number(e.target.value) })}
                         >
-                            <option value={115200}>115200 baud (Standard Ender/Prusa)</option>
-                            <option value={250000}>250000 baud (High speed)</option>
+                            <option value={115200}>115200 (standard)</option>
+                            <option value={250000}>250000 (high speed)</option>
                             <option value={57600}>57600 baud (Legacy)</option>
                         </select>
                     </Field>
@@ -113,40 +96,40 @@ export default function Settings() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field label="OctoPrint / Virtual Server IP" hint="Used when Network OctoPrint mode is enabled">
-                        <input className="input" value={settings.printerIp} onChange={e => setSettings({ ...settings, printerIp: e.target.value })} />
+                        <input className="input" aria-label="OctoPrint server address" value={settings.printerIp} onChange={e => update({ ...settings, printerIp: e.target.value })} />
                     </Field>
                     <Field label="AI Monitoring Camera" hint="Direct browser camera capture">
                         <select
                             className="input"
-                            value={settings.cameraMode}
-                            onChange={e => setSettings({ ...settings, cameraMode: e.target.value })}
+                            aria-label="Monitoring camera" value={settings.cameraMode}
+                            onChange={e => update({ ...settings, cameraMode: e.target.value })}
                         >
-                            <option value="user">Front / Integrated Webcam</option>
-                            <option value="environment">External / USB Bed Camera</option>
+                            <option value="user">Front camera</option>
+                            <option value="environment">Rear or external camera</option>
                         </select>
                     </Field>
                 </div>
 
                 <div className="rounded-xl px-4 py-3 bg-secondary/5 border border-secondary/20 text-secondary text-sm">
-                    💡 <strong>Browser-Native Hardware:</strong> PrintGuard AI directly communicates with your 3D printer via USB Web Serial (<code>navigator.serial</code>) and stream captures via WebCam (<code>navigator.mediaDevices</code>). External Raspberry Pi is not required.
+                    Use a compatible desktop browser for USB connections. Camera access requires permission.
                 </div>
             </Section>
 
             {/* AI Monitoring */}
             <Section icon={Sliders} title="AI Monitoring (YOLOv8 nano)">
-                <Field label={`Confidence Threshold: ${settings.yoloThreshold}%`} hint="Detections above this confidence threshold trigger automatic safety pause">
+                <Field label={`Confidence Threshold: ${settings.yoloThreshold}%`} hint="Local detection preference. Adjust live sensitivity on the AI monitoring page.">
                     <input
                         type="range"
                         min="50"
                         max="99"
-                        value={settings.yoloThreshold}
-                        onChange={e => setSettings({ ...settings, yoloThreshold: Number(e.target.value) })}
-                        className="w-full accent-violet-500 mt-1"
+                        aria-label="Confidence threshold" value={settings.yoloThreshold}
+                        onChange={e => update({ ...settings, yoloThreshold: Number(e.target.value) })}
+                        className="w-full accent-primary mt-1"
                     />
                     <div className="flex justify-between text-xs text-muted mt-1">
-                        <span>50% (High Sensitivity)</span>
+                        <span>50% Sensitive</span>
                         <span>75% (Balanced)</span>
-                        <span>99% (Strict Spaghetti Detection)</span>
+                        <span>99% Strict</span>
                     </div>
                 </Field>
             </Section>
@@ -157,18 +140,18 @@ export default function Settings() {
                     <div className="flex gap-2">
                         {['local', 'cloud'].map(mode => (
                             <button
-                                key={mode}
-                                onClick={() => setSettings({ ...settings, gpuMode: mode })}
-                                className={`flex-1 py-2.5 rounded-lg text-sm font-semibold border transition-all capitalize ${settings.gpuMode === mode ? 'bg-primary/20 border-primary/50 text-primary shadow-glow' : 'border-border text-muted hover:text-white'}`}
+                                key={mode} aria-pressed={settings.gpuMode === mode}
+                                onClick={() => update({ ...settings, gpuMode: mode })}
+                                className={`flex-1 py-2.5 rounded-lg text-sm font-semibold border transition-all capitalize ${settings.gpuMode === mode ? 'bg-primary/20 border-primary/50 text-primary' : 'border-border text-muted hover:text-white'}`}
                             >
-                                {mode === 'local' ? '🖥 Local GPU (CUDA / PyTorch 3.11)' : '☁️ Cloud Subprocess'}
+                                {mode === 'local' ? 'Local GPU' : 'Cloud subprocess'}
                             </button>
                         ))}
                     </div>
                 </Field>
                 <Field label="Auto-save generated models to database">
                     <div className="flex items-center gap-3 mt-1">
-                        <Toggle val={settings.autoSave} onChange={v => setSettings({ ...settings, autoSave: v })} />
+                        <Toggle val={settings.autoSave} onChange={v => update({ ...settings, autoSave: v })} />
                         <span className="text-sm text-slate-300">{settings.autoSave ? 'Enabled' : 'Disabled'}</span>
                     </div>
                 </Field>
@@ -177,16 +160,40 @@ export default function Settings() {
             {/* Storage */}
             <Section icon={HardDrive} title="File Storage">
                 <Field label="Model Storage Directory" hint="Storage location for sliced G-Code and 3D OBJ meshes">
-                    <input className="input" value={settings.storagePath} onChange={e => setSettings({ ...settings, storagePath: e.target.value })} />
+                    <input className="input" aria-label="Model storage directory" value={settings.storagePath} onChange={e => update({ ...settings, storagePath: e.target.value })} />
                 </Field>
             </Section>
 
-            <div className="flex justify-end pt-2">
-                <button onClick={handleSave} className="btn-primary">
+            <div className="flex flex-wrap items-center gap-3 justify-end pt-2">
+                <p role="status" className="text-sm text-muted">{saved}</p>
+                <button disabled={saving} onClick={handleSave} className="btn-primary">
                     <Save size={16} />
-                    {saved ? '✓ Saved!' : 'Save Settings'}
+                    {saving ? 'Saving…' : 'Save settings'}
                 </button>
             </div>
         </div>
     )
 }
+
+const Section = ({ icon: Icon, title, children }) => (
+    <div className="glass-card space-y-4">
+        <h2 className="text-white font-semibold flex items-center gap-2">
+            <Icon size={18} className="text-primary" /> {title}
+        </h2>
+        {children}
+    </div>
+)
+
+const Field = ({ label, hint, children }) => (
+    <div role="group" aria-label={label.replace(/:.*/, '')}>
+        <p className="label">{label}</p>
+        {children}
+        {hint && <p className="text-xs text-muted mt-1">{hint}</p>}
+    </div>
+)
+
+const Toggle = ({ val, onChange }) => (
+    <button role="switch" aria-checked={val} aria-label="Auto-save generated models" onClick={() => onChange(!val)} className={`relative w-12 h-6 rounded-full transition-all ${val ? 'bg-primary' : 'bg-border'}`}>
+        <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${val ? 'left-6' : 'left-0.5'}`} />
+    </button>
+)
