@@ -73,6 +73,8 @@ For Docker Compose, set unique `SPRING_DATASOURCE_PASSWORD`, `PRINTGUARD_JWT_SEC
 
 To publish a portfolio demo on a Linux server, follow the [HTTPS deployment guide](docs/portfolio-demo.md).
 
+The repository also provides a browser-only portfolio demo with simulated print jobs, a G-code layer preview, and an interactive pause history. For Vercel, import the repository with `frontend` as the root directory. The included `vercel.json` selects the sample-data build. To preview it locally, run `npm run dev -- --mode demo` from `frontend` after installing its dependencies.
+
 ### 2. Start Everything with One Click
 Double-click:
 ```cmd
