@@ -7,6 +7,7 @@
         "dev": "vite",
         "test": "node --test monitoring.test.mjs",
         "build": "vite build",
+        "build:demo": "vite build --mode demo",
         "preview": "vite preview"
     },
     "dependencies": {
