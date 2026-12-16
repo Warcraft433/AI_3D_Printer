@@ -1,8 +1,9 @@
 import { frameSummary, pauseMessage } from '../services/monitoring.js'
 import React, { useState, useEffect, useRef } from 'react'
-import { Camera, CameraOff, AlertTriangle, ShieldCheck, RefreshCw, Volume2, VolumeX, Eye, PauseCircle, PlayCircle, Settings2 } from 'lucide-react'
+import { Camera, CameraOff, AlertTriangle, ShieldCheck, Volume2, VolumeX, Eye, PauseCircle, Settings2 } from 'lucide-react'
 import { usePrinter } from '../context/PrinterContext'
 import api, { hostedCpu } from '../services/api'
+import { createBrowserDetector } from '../services/browserDetectorSession'
 
 export default function AIMonitoring() {
     const { isConnected, pausePrint } = usePrinter()
@@ -11,6 +12,8 @@ export default function AIMonitoring() {
     const [devices, setDevices] = useState([])
     const [selectedDeviceId, setSelectedDeviceId] = useState('')
     const [isStreaming, setIsStreaming] = useState(false)
+    const [isStarting, setIsStarting] = useState(false)
+    const [cameraError, setCameraError] = useState('')
     const [monitor, setMonitor] = useState("Camera off")
     const [isDetecting, setIsDetecting] = useState(false)
 
@@ -23,31 +26,30 @@ export default function AIMonitoring() {
 
     // DOM & Stream Refs
     const videoRef = useRef(null)
-    const canvasRef = useRef(null)
     const streamRef = useRef(null)
-    const detectionTimerRef = useRef(null)
+    const cameraRequest = useRef(0)
     const lastAlertSoundTime = useRef(0)
+    const lastBrowserAlertTime = useRef(0)
+    const alarmContext = useRef(null)
+    const settings = useRef({ confThreshold, audioAlertEnabled })
+    useEffect(() => { settings.current = { confThreshold, audioAlertEnabled } }, [confThreshold, audioAlertEnabled])
 
     // 1. Enumerate Available Cameras
-    useEffect(() => {
-        const getDevices = async () => {
-            try {
-                if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-                    const allDevices = await navigator.mediaDevices.enumerateDevices()
-                    const videoInputs = allDevices.filter(d => d.kind === 'videoinput')
-                    setDevices(videoInputs)
-                    if (videoInputs.length > 0 && !selectedDeviceId) {
-                        setSelectedDeviceId(videoInputs[0].deviceId)
-                    }
-                }
-            } catch (err) {
-                console.error('Error enumerating cameras:', err)
-            }
+    const getDevices = async () => {
+        try {
+            const allDevices = await navigator.mediaDevices?.enumerateDevices?.()
+            return (allDevices || []).filter(device => device.kind === 'videoinput' && device.deviceId)
+        } catch {
+            return []
         }
-        getDevices()
+    }
+    useEffect(() => {
+        let active = true
+        getDevices().then(cameras => { if (active) setDevices(cameras) })
+        return () => { active = false }
     }, [])
 
-    // 1b. Load historical defect logs from Supabase database
+    // Load server-side history from the original monitoring workflow.
     useEffect(() => {
         api.get('/error-logs/')
             .then(res => {
@@ -66,30 +68,61 @@ export default function AIMonitoring() {
     // 2. Start Camera Stream
     const startCamera = async (deviceId) => {
         stopCamera()
+        const request = cameraRequest.current
+        setCameraError('')
+        setIsStarting(true)
         setMonitor("Connecting")
+        // Mobile browsers require a user gesture to enable sound.
+        if (settings.current.audioAlertEnabled && (window.AudioContext || window.webkitAudioContext)) {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext
+                alarmContext.current ??= new AudioContext()
+                alarmContext.current.resume().catch(() => {})
+            } catch {
+                // Visual alerts remain available without audio.
+            }
+        }
         try {
+            if (!navigator.mediaDevices?.getUserMedia) {
+                throw new Error('Open PrintGuard in a browser with camera access, such as Safari or Chrome.')
+            }
             const constraints = {
-                video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'environment' },
+                video: {
+                    width: { ideal: 640 },
+                    height: { ideal: 480 },
+                    ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }),
+                },
                 audio: false
             }
             const stream = await navigator.mediaDevices.getUserMedia(constraints)
-            streamRef.current = stream
-            if (videoRef.current) {
-                videoRef.current.srcObject = stream
-                await videoRef.current.play()
+            if (request !== cameraRequest.current || !videoRef.current) {
+                stream.getTracks().forEach(track => track.stop())
+                return
             }
+            streamRef.current = stream
+            videoRef.current.srcObject = stream
+            await videoRef.current.play()
+            if (request !== cameraRequest.current) return
+            setSelectedDeviceId(stream.getVideoTracks()[0]?.getSettings().deviceId || deviceId)
             setIsStreaming(true)
             setIsDetecting(true)
+            const cameras = await getDevices()
+            if (request === cameraRequest.current) setDevices(cameras)
         } catch (err) {
+            if (request !== cameraRequest.current) return
             stopCamera()
             setMonitor("Camera unavailable")
-            console.error('Failed to access webcam:', err)
-            alert(`Camera access failed: ${err.message}. Please allow camera permissions.`)
+            setCameraError(err.name === 'NotAllowedError'
+                ? 'Allow camera access in your browser settings, then tap Start Camera again.'
+                : err.message)
+        } finally {
+            if (request === cameraRequest.current) setIsStarting(false)
         }
     }
 
     // 3. Stop Camera Stream
     const stopCamera = () => {
+        cameraRequest.current++
         if (streamRef.current) {
             streamRef.current.getTracks().forEach(track => track.stop())
             streamRef.current = null
@@ -97,11 +130,8 @@ export default function AIMonitoring() {
         if (videoRef.current) {
             videoRef.current.srcObject = null
         }
-        if (detectionTimerRef.current) {
-            clearInterval(detectionTimerRef.current)
-            detectionTimerRef.current = null
-        }
         setMonitor("Camera off")
+        setIsStarting(false)
         setIsStreaming(false)
         setIsDetecting(false)
         setDetections([])
@@ -110,13 +140,13 @@ export default function AIMonitoring() {
 
     // 4. Audio Alert Generator (Web Audio API - No external asset dependencies)
     const playDefectAlarm = () => {
-        if (!audioAlertEnabled) return
+        const ctx = alarmContext.current
+        if (!settings.current.audioAlertEnabled || ctx?.state !== 'running') return
         const now = Date.now()
         if (now - lastAlertSoundTime.current < 5000) return // Cooldown 5s
         lastAlertSoundTime.current = now
 
         try {
-            const ctx = new (window.AudioContext || window.webkitAudioContext)()
             const osc = ctx.createOscillator()
             const gain = ctx.createGain()
 
@@ -137,97 +167,101 @@ export default function AIMonitoring() {
         }
     }
 
-    // 5. Continuous AI Detection Loop
     useEffect(() => {
         if (!isStreaming || !isDetecting) return
 
         const controller = new AbortController()
-        let busy = false
-        setMonitor("Connecting")
+        const canvas = document.createElement('canvas')
+        let detectInBrowser
+        let timer
+        let hasResult = false
+        setMonitor(hostedCpu ? 'Loading on-device model…' : 'Connecting')
 
         const runDetection = async () => {
-            if (busy) return
-            if (!videoRef.current || videoRef.current.readyState < 2) {
-                setMonitor("Waiting for camera")
-                setDetections([])
-                return
-            }
-
             const video = videoRef.current
-            const canvas = document.createElement('canvas')
-            canvas.width = video.videoWidth || 640
-            canvas.height = video.videoHeight || 480
-            const ctx = canvas.getContext('2d')
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-
-            busy = true
-            canvas.toBlob(async (blob) => {
-                if (controller.signal.aborted) return
-                if (!blob) {
-                    busy = false
-                    setMonitor("Monitoring unavailable")
+            if (controller.signal.aborted) return
+            try {
+                if (document.hidden) return
+                if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+                    setMonitor('Waiting for camera')
                     setDetections([])
                     return
                 }
-
-                const formData = new FormData()
-                formData.append('frame', blob, 'webcam.jpg')
-                formData.append('confidence_threshold', confThreshold)
-
-                try {
+                const width = video.videoWidth
+                const height = video.videoHeight
+                const threshold = settings.current.confThreshold
+                let result
+                if (hostedCpu) {
+                    if (!hasResult) setMonitor('Loading on-device model…')
+                    detectInBrowser ??= createBrowserDetector(canvas, controller.signal)
+                    result = await detectInBrowser(video, threshold)
+                } else {
+                    canvas.width = width
+                    canvas.height = height
+                    canvas.getContext('2d').drawImage(video, 0, 0, width, height)
+                    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8))
+                    if (controller.signal.aborted) return
+                    if (!blob) throw new Error('Could not capture a camera frame')
+                    const formData = new FormData()
+                    formData.append('frame', blob, 'webcam.jpg')
+                    formData.append('confidence_threshold', threshold)
                     const res = await api.post('/dashboard/detect-frame/', formData, {
-                        timeout: 20000, signal: controller.signal
+                        timeout: 20000, signal: controller.signal,
                     })
-
-                    if (controller.signal.aborted) return
-                    const { newDetections, topDefect } = frameSummary(res.data, canvas.width, canvas.height)
-                    setMonitor("AI active")
-                    setDetections(newDetections)
-
-                    if (res.data.defect_detected && res.data.new_alert !== false) {
-                        setDefectAlert({
-                            action: pauseMessage(res.data.action),
-                            label: topDefect.label,
-                            confidence: topDefect.confidence,
-                            time: res.data.timestamp || new Date().toLocaleTimeString()
-                        })
-
-                        playDefectAlarm()
-
-                        setDefectLogs(prev => [
-                            {
-                                id: Date.now(),
-                                error_type: topDefect.label,
-                                confidence: topDefect.confidence,
-                                time: res.data.timestamp || new Date().toLocaleTimeString()
-                            },
-                            ...prev.slice(0, 20)
-                        ])
-                    }
-                } catch (err) {
-                    if (controller.signal.aborted) return
-                    setMonitor("Monitoring unavailable")
-                    setDetections([])
-                } finally {
-                    busy = false
+                    result = res.data
                 }
-            }, 'image/jpeg', 0.8)
-        }
 
-        detectionTimerRef.current = setInterval(runDetection, 1200) // Every 1.2s
+                if (controller.signal.aborted) return
+                const { newDetections, topDefect } = frameSummary(result, width, height)
+                hasResult = true
+                setMonitor('AI active')
+                setDetections(newDetections)
+
+                const now = Date.now()
+                if (result.defect_detected && result.new_alert !== false &&
+                    (!hostedCpu || now - lastBrowserAlertTime.current >= 10000)) {
+                    if (hostedCpu) lastBrowserAlertTime.current = now
+                    const time = result.timestamp || new Date(now).toLocaleTimeString()
+                    setDefectAlert({
+                        action: pauseMessage(result.action),
+                        label: topDefect.label,
+                        confidence: topDefect.confidence,
+                        time,
+                    })
+                    playDefectAlarm()
+                    setDefectLogs(prev => [{
+                        id: now,
+                        error_type: topDefect.label,
+                        confidence: topDefect.confidence,
+                        time,
+                    }, ...prev.slice(0, 20)])
+                }
+            } catch (err) {
+                if (controller.signal.aborted) return
+                setMonitor('Monitoring unavailable')
+                setDetections([])
+                if (hostedCpu) {
+                    console.warn('On-device monitoring failed:', err.message)
+                    setCameraError('The AI model could not run. Stop the camera and retry, or open PrintGuard in Safari or Chrome.')
+                    setIsDetecting(false)
+                    controller.abort()
+                }
+            } finally {
+                if (!controller.signal.aborted) timer = window.setTimeout(runDetection, 1200)
+            }
+        }
+        runDetection()
 
         return () => {
             controller.abort()
-            if (detectionTimerRef.current) {
-                clearInterval(detectionTimerRef.current)
-                detectionTimerRef.current = null
-            }
+            window.clearTimeout(timer)
         }
-    }, [isStreaming, isDetecting, confThreshold, audioAlertEnabled])
+    }, [isStreaming, isDetecting])
 
-    // Clean up on unmount
-    useEffect(() => {
-        return () => stopCamera()
+    useEffect(() => () => {
+        stopCamera()
+        alarmContext.current?.close().catch(() => {})
+        alarmContext.current = null
     }, [])
 
     return (
@@ -244,7 +278,9 @@ export default function AIMonitoring() {
                         </span>
                     </div>
                     <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">AI Print Error Monitoring</h1>
-                    <p className="text-sm text-muted">Monitor your print for spaghetti defects using a webcam.</p>
+                    <p className="text-sm text-muted">{hostedCpu
+                        ? 'Detect spaghetti defects on this device. Video stays in your browser and alerts are shown in this session.'
+                        : 'Monitor your print for spaghetti defects using a webcam.'}</p>
                 </div>
 
                 {/* Quick Controls */}
@@ -254,12 +290,14 @@ export default function AIMonitoring() {
                         <select
                             aria-label="Camera"
                             value={selectedDeviceId}
+                            disabled={isStarting}
                             onChange={(e) => {
                                 setSelectedDeviceId(e.target.value)
                                 if (isStreaming) startCamera(e.target.value)
                             }}
                             className="bg-surface/80 border border-border text-white min-w-0 min-h-11 text-sm rounded-lg px-3 outline-none focus:border-primary"
                         >
+                            <option value="">Preferred camera</option>
                             {devices.map((d, i) => (
                                 <option key={d.deviceId || i} value={d.deviceId}>
                                     {d.label || `Camera ${i + 1}`}
@@ -278,14 +316,13 @@ export default function AIMonitoring() {
                     </button>
 
                     {/* Start/Stop Button */}
-                    {!isStreaming ? (
+                    {!isStreaming && !isStarting ? (
                         <button
                             onClick={() => startCamera(selectedDeviceId)}
-                            disabled={hostedCpu}
                             className="col-span-2 flex min-h-11 items-center justify-center gap-2 px-4 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-sm font-semibold rounded-lg shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
                         >
                             <Camera className="w-4 h-4" />
-                            {hostedCpu ? 'Webcam inference requires the Python AI service' : 'Start Webcam'}
+                            Start Camera
                         </button>
                     ) : (
                         <button
@@ -298,6 +335,8 @@ export default function AIMonitoring() {
                     )}
                 </div>
             </div>
+
+            {cameraError && <p role="alert" className="text-sm text-rose-300">{cameraError}</p>}
 
             {/* Defect Alert Banner */}
             {defectAlert && (
@@ -344,7 +383,8 @@ export default function AIMonitoring() {
                             ref={videoRef}
                             playsInline
                             muted
-                            className={`w-full h-full object-contain ${!isStreaming ? 'hidden' : ''}`}
+                            autoPlay
+                            className={`absolute inset-0 w-full h-full object-contain ${!isStreaming ? 'opacity-0' : ''}`}
                         />
 
                         {/* Off-screen Overlay Bounding Boxes */}
