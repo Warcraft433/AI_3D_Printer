@@ -1,4 +1,4 @@
-import { useState, Suspense, useMemo, useRef, useEffect } from 'react'
+import { useCallback, useState, Suspense, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
     Sparkles,
@@ -18,7 +18,7 @@ import {
     Cpu,
     ArrowRight
 } from 'lucide-react'
-import { Canvas, useLoader, useFrame } from '@react-three/fiber'
+import { Canvas, useLoader, useThree } from '@react-three/fiber'
 import { OrbitControls, Grid, Center } from '@react-three/drei'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader'
@@ -68,17 +68,12 @@ function ObjPreview({ url, displayMode }) {
         const box = new THREE.Box3().setFromObject(clone)
         const size = new THREE.Vector3()
         box.getSize(size)
-        const center = new THREE.Vector3()
-        box.getCenter(center)
 
         const maxDim = Math.max(size.x, size.y, size.z)
         const targetDim = 2.8
         const scale = targetDim / (maxDim > 0 ? maxDim : 1)
 
         clone.scale.setScalar(scale)
-        clone.position.x = -center.x * scale
-        clone.position.z = -center.z * scale
-        clone.position.y = -box.min.y * scale
 
         return clone
     }, [obj, displayMode])
@@ -104,21 +99,45 @@ function StlPreview({ url, displayMode }) {
         const box = geom.boundingBox
         const size = new THREE.Vector3()
         box.getSize(size)
-        const center = new THREE.Vector3()
-        box.getCenter(center)
 
         const maxDim = Math.max(size.x, size.y, size.z)
         const targetDim = 2.8
         const scale = targetDim / (maxDim > 0 ? maxDim : 1)
 
         m.scale.setScalar(scale)
-        m.position.x = -center.x * scale
-        m.position.z = -center.z * scale
-        m.position.y = -box.min.y * scale
         return m
     }, [geom, displayMode])
 
     return <primitive object={mesh} />
+}
+
+function FramedModel({ url, isStl, displayMode, controlsRef }) {
+    const { width, height } = useThree(state => state.size)
+    const frame = useCallback(({ height: modelHeight, boundingSphere }) => {
+        const controls = controlsRef.current
+        if (!controls || !width || !height || !boundingSphere.radius) return
+
+        const camera = controls.object
+        const verticalHalfFov = THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2)
+        const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * width / height)
+        const halfFov = Math.min(verticalHalfFov, horizontalHalfFov)
+        const distance = 1.15 * boundingSphere.radius / Math.sin(halfFov)
+
+        controls.target.set(0, modelHeight / 2, 0)
+        camera.position.set(0.8, 0.9, 1).setLength(distance).add(controls.target)
+        controls.maxDistance = Math.max(12, distance * 2)
+        controls.update()
+        controls.saveState()
+    }, [controlsRef, width, height])
+
+    return (
+        <Center top onCentered={frame}>
+            {/* Model files are Z-up, while the preview scene is Y-up. */}
+            <group rotation={[-Math.PI / 2, 0, 0]}>
+                {isStl ? <StlPreview url={url} displayMode={displayMode} /> : <ObjPreview url={url} displayMode={displayMode} />}
+            </group>
+        </Center>
+    )
 }
 
 // ── Main 3D Creation Studio Page ─────────────────────────────────────────────
@@ -236,17 +255,7 @@ export default function GenerateModel() {
         }
     }
 
-    const handleResetCamera = () => {
-        if (controlsRef.current) {
-            controlsRef.current.reset()
-            const cam = controlsRef.current.object
-            if (cam) {
-                cam.position.set(0, 2.5, 4.5)
-                controlsRef.current.target.set(0, 1.2, 0)
-                controlsRef.current.update()
-            }
-        }
-    }
+    const handleResetCamera = () => controlsRef.current?.reset()
 
     const handleDownload = () => {
         if (!modelUrl) return
@@ -272,11 +281,11 @@ export default function GenerateModel() {
     }
 
     return (
-        <div className="h-[calc(100vh-5.5rem)] flex flex-col lg:flex-row overflow-hidden bg-[#0a0c10] border border-border/50 rounded-2xl shadow-2xl">
+        <div className="lg:h-[calc(100vh-5.5rem)] flex flex-col lg:flex-row overflow-hidden bg-[#0a0c10] border border-border/50 rounded-2xl shadow-2xl">
             {/* ══════════════════════════════════════════════════════════════════
                 LEFT PANEL: SIMPLE CONTROLS & INPUTS
             ══════════════════════════════════════════════════════════════════ */}
-            <div className="w-full lg:w-[440px] flex-shrink-0 bg-[#0e111a] border-r border-border/60 flex flex-col h-full overflow-y-auto">
+            <div className="w-full lg:w-[440px] flex-shrink-0 bg-[#0e111a] border-r border-border/60 flex flex-col lg:h-full overflow-y-auto">
                 {/* Header & Mode Switcher */}
                 <div className="p-5 border-b border-border/50 bg-[#0e111a]/95 sticky top-0 z-10 backdrop-blur-md">
                     <div className="flex items-center justify-between mb-4">
@@ -600,9 +609,9 @@ export default function GenerateModel() {
             {/* ══════════════════════════════════════════════════════════════════
                 RIGHT PANEL: INTERACTIVE 3D WEBGL VIEWPORT
             ══════════════════════════════════════════════════════════════════ */}
-            <div className="flex-1 flex flex-col h-full bg-[#07090e] relative overflow-hidden">
+            <div className="flex-1 min-w-0 flex flex-col min-h-[26rem] lg:min-h-0 bg-[#07090e] overflow-hidden">
                 {/* Viewport Top Bar */}
-                <div className="absolute top-4 left-4 right-4 z-10 flex items-center justify-between pointer-events-none">
+                <div className="shrink-0 m-4 mb-0 flex flex-wrap items-center justify-between gap-2">
                     {/* View mode toggle */}
                     <div className="pointer-events-auto flex items-center gap-1.5 p-1 bg-card/90 border border-border/80 rounded-xl backdrop-blur-md shadow-lg">
                         <button
@@ -656,8 +665,9 @@ export default function GenerateModel() {
                 </div>
 
                 {/* WebGL Canvas */}
-                <div className="flex-1 w-full h-full">
+                <div className="relative flex-1 min-h-0 w-full">
                     <Canvas
+                        style={{ position: 'absolute', inset: 0 }}
                         camera={{ position: [0, 2.5, 4.5], fov: 45 }}
                         gl={{ antialias: true, alpha: true }}
                     >
@@ -681,50 +691,40 @@ export default function GenerateModel() {
                             position={[0, 0, 0]}
                         />
 
-                        {/* Render Active 3D Model */}
-                        {modelUrl ? (
-                            <Suspense fallback={null}>
-                                <Center bottom position={[0, 0, 0]}>
-                                    {isStl ? (
-                                        <StlPreview key={modelUrl} url={modelUrl} displayMode={displayMode} />
-                                    ) : (
-                                        <ObjPreview key={modelUrl} url={modelUrl} displayMode={displayMode} />
-                                    )}
-                                </Center>
-                            </Suspense>
-                        ) : null}
-
                         <OrbitControls
                             ref={controlsRef}
                             autoRotate={autoRotate && !!modelUrl}
                             autoRotateSpeed={1.8}
                             minDistance={1.2}
                             maxDistance={12}
-                            target={[0, 1.2, 0]}
                             enableDamping
                             dampingFactor={0.05}
                         />
+                        {modelUrl && (
+                            <Suspense fallback={null}>
+                                <FramedModel key={modelUrl} url={modelUrl} isStl={isStl} displayMode={displayMode} controlsRef={controlsRef} />
+                            </Suspense>
+                        )}
                     </Canvas>
-                </div>
 
-                {/* Viewport Empty Placeholder when no model */}
-                {!modelUrl && !isRunning && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-6 text-center">
-                        <div className="w-16 h-16 rounded-2xl bg-surface/80 border border-border/70 flex items-center justify-center text-muted mb-4 shadow-xl">
-                            <Box size={28} className="text-primary/70" />
+                    {!modelUrl && !isRunning && (
+                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none p-6 text-center">
+                            <div className="w-16 h-16 rounded-2xl bg-surface/80 border border-border/70 flex items-center justify-center text-muted mb-4 shadow-xl">
+                                <Box size={28} className="text-primary/70" />
+                            </div>
+                            <h3 className="text-base font-semibold text-white">Interactive 3D Viewport</h3>
+                            <p className="text-xs text-muted max-w-sm mt-1">
+                                {isImageMode
+                                    ? 'Upload a photo and click Generate to synthesize a printable 3D mesh.'
+                                    : 'Enter a description and click Generate to synthesize a printable 3D mesh.'}
+                            </p>
                         </div>
-                        <h3 className="text-base font-semibold text-white">Interactive 3D Viewport</h3>
-                        <p className="text-xs text-muted max-w-sm mt-1">
-                            {isImageMode
-                                ? 'Upload a photo and click Generate to synthesize a printable 3D mesh.'
-                                : 'Enter a description and click Generate to synthesize a printable 3D mesh.'}
-                        </p>
-                    </div>
-                )}
+                    )}
+                </div>
 
                 {/* Bottom Viewport Action Bar (Ready Model Actions) */}
                 {modelUrl && (
-                    <div className="absolute bottom-4 left-4 right-4 z-10 flex flex-wrap items-center justify-between gap-3 p-3 bg-card/95 border border-border/80 rounded-2xl backdrop-blur-md shadow-2xl">
+                    <div className="shrink-0 m-4 mt-0 flex flex-wrap items-center justify-between gap-3 p-3 bg-card/95 border border-border/80 rounded-2xl backdrop-blur-md shadow-2xl">
                         <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-lg bg-primary/20 text-primary flex items-center justify-center">
                                 <Printer size={16} />
@@ -737,7 +737,7 @@ export default function GenerateModel() {
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <button
                                 type="button"
                                 onClick={handleDownload}
