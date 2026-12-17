@@ -13,7 +13,7 @@ import sys
 import subprocess
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+REFERENCE_DIR = Path(__file__).resolve().parent.parent / "docs" / "reference"
 
 def build_html_content() -> str:
     # Build complete HTML with inline CSS and SVG diagrams
@@ -695,7 +695,7 @@ def build_html_content() -> str:
         The PrintGuard AI codebase follows a clean monorepo architecture. Below is the verified physical directory structure:
     </p>
 
-    <pre><code>c:\Projects01\AI_3D_Printer\
+    <pre><code>AI_3D_Printer/
 ├── backend-java/                     # Primary Production Backend Service (Spring Boot 3)
 │   ├── pom.xml                       # Maven build descriptor (Java 21, Spring Boot 3.3.0, Flyway)
 │   ├── Dockerfile                    # Multi-stage production container build (Eclipse Temurin 21)
@@ -1498,10 +1498,11 @@ All notable changes, architectural milestones, and version upgrades for the Prin
     print("Changelog Markdown generated successfully.")
 
 def main():
-    html_file = ROOT_DIR / "PROJECT_MASTER_DOCUMENTATION.html"
-    pdf_file = ROOT_DIR / "PROJECT_MASTER_DOCUMENTATION.pdf"
-    quick_ref_file = ROOT_DIR / "PROJECT_QUICK_REFERENCE.md"
-    changelog_file = ROOT_DIR / "PROJECT_CHANGELOG.md"
+    REFERENCE_DIR.mkdir(parents=True, exist_ok=True)
+    html_file = REFERENCE_DIR / "PROJECT_MASTER_DOCUMENTATION.html"
+    pdf_file = REFERENCE_DIR / "PROJECT_MASTER_DOCUMENTATION.pdf"
+    quick_ref_file = REFERENCE_DIR / "PROJECT_QUICK_REFERENCE.md"
+    changelog_file = REFERENCE_DIR / "PROJECT_CHANGELOG.md"
 
     generate_html_file(html_file)
     compile_pdf_from_html(html_file, pdf_file)
