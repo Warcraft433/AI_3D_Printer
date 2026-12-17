@@ -1,14 +1,17 @@
 package com.printguard.auth;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import com.printguard.config.DatabaseInitializer;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,6 +22,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AuthControllerTest {
+    @Test
+    void protectsDemoAndRestoresCube(@Autowired DatabaseInitializer seed) throws Exception {
+        var admin = userRepository.findByUsername("admin").orElseThrow();
+        assertTrue(passwordService.matches("admin123", admin.getPassword()));
+        assertThrows(IllegalArgumentException.class, () -> admin.setPassword("changed"));
+        assertThrows(IllegalArgumentException.class, () -> admin.setIsStaff(true));
+        assertThrows(IllegalArgumentException.class, () -> admin.setIsSuperuser(true));
+        seed.models().delete(seed.models().findByUserIdOrderByCreatedAtDesc(admin.getId()).getFirst());
+        seed.run();
+        seed.run();
+        assertEquals(1, seed.models().countByUserId(admin.getId()));
+        assertEquals(admin.getPassword(), userRepository.findByUsername("admin").orElseThrow().getPassword());
+    }
+
 
     @Autowired
     private MockMvc mockMvc;

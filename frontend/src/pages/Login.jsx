@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Printer, LogIn, Eye, EyeOff, Lock, User, AlertCircle } from 'lucide-react'
+import { demoMode } from '../services/demoMode'
 import { useAuth } from '../context/AuthContext'
 
 export default function Login() {
@@ -19,7 +20,9 @@ export default function Login() {
             navigate('/')
         } catch (err) {
             const apiError = err.response?.data?.error || err.response?.data?.detail
-            if (apiError) {
+            if (demoMode) {
+                setError(err.message)
+            } else if (apiError) {
                 setError(apiError)
             } else if (err.response?.status === 401) {
                 setError('Invalid username or password')
@@ -69,6 +72,18 @@ export default function Login() {
                             <span>{error}</span>
                         </div>
                     )}
+
+                    <aside className="mb-5 rounded-xl border p-4 text-sm border-primary/25 bg-primary/5 text-white">
+                        <strong>Demo Credentials</strong>
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                            <span>Username <code>admin</code></span>
+                            <span>Password <code>admin123</code></span>
+                        </div>
+                        <button type="button" className="mt-3 w-full rounded-lg py-2.5 text-sm font-semibold bg-primary/20 hover:bg-primary/30 text-white"
+                            onClick={() => { setForm({ username: 'admin', password: 'admin123' }); setError('') }}>
+                            Fill Demo Credentials
+                        </button>
+                    </aside>
 
                     <form onSubmit={submit} className="space-y-4">
                         <div>
@@ -121,10 +136,10 @@ export default function Login() {
                         </button>
                     </form>
 
-                    <p className="text-center text-muted text-sm mt-5">
+                    {!demoMode && <p className="text-center text-muted text-sm mt-5">
                         Don't have an account?{' '}
                         <Link to="/register" className="text-primary hover:text-accent font-medium transition-colors">Register</Link>
-                    </p>
+                    </p>}
                 </div>
             </div>
         </div>

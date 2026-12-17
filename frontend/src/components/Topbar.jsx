@@ -1,6 +1,5 @@
 import { useLocation } from 'react-router-dom'
 import { LogOut, User } from 'lucide-react'
-import { demoMode } from '../services/demoMode'
 import { useAuth } from '../context/AuthContext'
 import NotificationDropdown from './NotificationDropdown'
 
@@ -34,14 +33,14 @@ export default function Topbar() {
                     </div>
                     <span className="text-sm text-white font-medium">{user?.username || 'User'}</span>
                 </div>
-                {!demoMode && <button
+                <button
                     onClick={logout}
                     title="Sign Out"
                     aria-label="Sign Out"
                     className="grid min-h-11 min-w-11 place-items-center rounded-lg text-muted hover:text-danger hover:bg-danger/10 transition-all"
                 >
                     <LogOut size={18} />
-                </button>}
+                </button>
             </div>
         </header>
     )

@@ -42,20 +42,31 @@ public class UserEntity {
 
     public UserEntity() {}
 
+    private void requireMutable() {
+        if (id != null && "admin".equals(username)) {
+            throw new IllegalArgumentException("Demo admin account cannot be modified");
+        }
+    }
+
+    @PreRemove
+    private void preventDemoDeletion() {
+        requireMutable();
+    }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
     public String getPassword() { return password; }
-    public void setPassword(String password) { this.password = password; }
+    public void setPassword(String password) { requireMutable(); this.password = password; }
 
     public OffsetDateTime getLastLogin() { return lastLogin; }
     public void setLastLogin(OffsetDateTime lastLogin) { this.lastLogin = lastLogin; }
 
     public Boolean getIsSuperuser() { return isSuperuser; }
-    public void setIsSuperuser(Boolean isSuperuser) { this.isSuperuser = isSuperuser; }
+    public void setIsSuperuser(Boolean isSuperuser) { requireMutable(); this.isSuperuser = isSuperuser; }
 
     public String getUsername() { return username; }
-    public void setUsername(String username) { this.username = username; }
+    public void setUsername(String username) { requireMutable(); this.username = username; }
 
     public String getFirstName() { return firstName; }
     public void setFirstName(String firstName) { this.firstName = firstName; }
@@ -67,10 +78,10 @@ public class UserEntity {
     public void setEmail(String email) { this.email = email; }
 
     public Boolean getIsStaff() { return isStaff; }
-    public void setIsStaff(Boolean isStaff) { this.isStaff = isStaff; }
+    public void setIsStaff(Boolean isStaff) { requireMutable(); this.isStaff = isStaff; }
 
     public Boolean getIsActive() { return isActive; }
-    public void setIsActive(Boolean isActive) { this.isActive = isActive; }
+    public void setIsActive(Boolean isActive) { requireMutable(); this.isActive = isActive; }
 
     public OffsetDateTime getDateJoined() { return dateJoined; }
     public void setDateJoined(OffsetDateTime dateJoined) { this.dateJoined = dateJoined; }

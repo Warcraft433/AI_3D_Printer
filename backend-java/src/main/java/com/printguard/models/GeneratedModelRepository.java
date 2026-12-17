@@ -9,6 +9,7 @@ public interface GeneratedModelRepository extends JpaRepository<GeneratedModelEn
     List<GeneratedModelEntity> findByUserIdOrderByCreatedAtDesc(Long userId);
     List<GeneratedModelEntity> findByUserIdAndCreatedAtGreaterThanEqual(Long userId, OffsetDateTime createdAt);
     List<GeneratedModelEntity> findByCreatedAtGreaterThanEqual(OffsetDateTime createdAt);
+    boolean existsByUserIdAndFilePath(Long userId, String filePath);
     long countByStatus(String status);
     long countByUserId(Long userId);
     long countByUserIdAndStatus(Long userId, String status);

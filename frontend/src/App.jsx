@@ -59,7 +59,7 @@ export default function App() {
                             <Suspense fallback={<div role="status" className="p-6">Loading…</div>}>
                                 <Routes>
                                     <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
-                                    <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
+                                    <Route path="/register" element={demoMode ? <Navigate to="/login" replace /> : <PublicRoute><Register /></PublicRoute>} />
 
                                     <Route path="/" element={<ProtectedRoute><MainLayout /></ProtectedRoute>}>
                                         <Route index element={<Dashboard />} />

@@ -5,12 +5,19 @@ import { demoMode } from '../services/demoMode'
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
-    if (demoMode) {
-        return <AuthContext.Provider value={{ user: { username: 'Demo visitor' }, loading: false }}>
-            {children}
-        </AuthContext.Provider>
+    return demoMode ? <DemoSession>{children}</DemoSession> : <AuthenticatedSession>{children}</AuthenticatedSession>
+}
+
+// The static showcase has no backend or private data. Keep its session in memory.
+function DemoSession({ children }) {
+    const [user, setUser] = useState(null)
+    const login = (username, password) => {
+        if (username !== 'admin' || password !== 'admin123') throw new Error('Invalid demo credentials')
+        setUser({ username })
     }
-    return <AuthenticatedSession>{children}</AuthenticatedSession>
+    return <AuthContext.Provider value={{ user, loading: false, login, logout: () => setUser(null) }}>
+        {children}
+    </AuthContext.Provider>
 }
 
 function AuthenticatedSession({ children }) {
