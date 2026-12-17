@@ -70,6 +70,18 @@ export default function Login() {
                         </div>
                     )}
 
+                    <aside className="mb-5 rounded-xl border p-4 text-sm border-primary/25 bg-primary/5 text-white">
+                        <strong>Demo Credentials</strong>
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                            <span>Username <code>admin</code></span>
+                            <span>Password <code>admin123</code></span>
+                        </div>
+                        <button type="button" className="mt-3 w-full rounded-lg py-2.5 text-sm font-semibold bg-primary/20 hover:bg-primary/30 text-white"
+                            onClick={() => { setForm({ username: 'admin', password: 'admin123' }); setError('') }}>
+                            Fill Demo Credentials
+                        </button>
+                    </aside>
+
                     <form onSubmit={submit} className="space-y-4">
                         <div>
                             <label className="label" htmlFor="login-username">Username</label>
